@@ -5,9 +5,6 @@ delivery = "system"
 
 # Agents sidebar: default rows plus "$context", the OpenCode context usage
 # reported by config/opencode/herdr-context/tui.js (e.g. "96K/1M 10%").
-# OpenCode also gets two rows per subagent, "$subN" (state icon, agent, time,
-# tokens; colored by icon) and "$subN_title" (dim), for N = 1..6, plus
-# "$sub_more" ("+N more"). Unreported rows disappear. 15 of the 16 allowed rows.
 [ui.sidebar.agents]
 row_gap = 0
 rows = [
@@ -15,24 +12,13 @@ rows = [
   ["agent", "$context"],
 ]
 
-[ui.sidebar.agents.rows_by_agent]
-opencode = [
-  ["state_icon", "machine", "workspace", "tab"],
-  ["agent", "$context"],
-  [{ token = "$sub1", rules = [{ contains = "─ !", fg = "#e06c75", bold = true }, { contains = "─ ◐", fg = "#e5c07b" }, { contains = "─ ✓", dim = true }, { contains = "─ ✗", fg = "#e06c75", dim = true }] }],
-  [{ token = "$sub1_title", dim = true }],
-  [{ token = "$sub2", rules = [{ contains = "─ !", fg = "#e06c75", bold = true }, { contains = "─ ◐", fg = "#e5c07b" }, { contains = "─ ✓", dim = true }, { contains = "─ ✗", fg = "#e06c75", dim = true }] }],
-  [{ token = "$sub2_title", dim = true }],
-  [{ token = "$sub3", rules = [{ contains = "─ !", fg = "#e06c75", bold = true }, { contains = "─ ◐", fg = "#e5c07b" }, { contains = "─ ✓", dim = true }, { contains = "─ ✗", fg = "#e06c75", dim = true }] }],
-  [{ token = "$sub3_title", dim = true }],
-  [{ token = "$sub4", rules = [{ contains = "─ !", fg = "#e06c75", bold = true }, { contains = "─ ◐", fg = "#e5c07b" }, { contains = "─ ✓", dim = true }, { contains = "─ ✗", fg = "#e06c75", dim = true }] }],
-  [{ token = "$sub4_title", dim = true }],
-  [{ token = "$sub5", rules = [{ contains = "─ !", fg = "#e06c75", bold = true }, { contains = "─ ◐", fg = "#e5c07b" }, { contains = "─ ✓", dim = true }, { contains = "─ ✗", fg = "#e06c75", dim = true }] }],
-  [{ token = "$sub5_title", dim = true }],
-  [{ token = "$sub6", rules = [{ contains = "─ !", fg = "#e06c75", bold = true }, { contains = "─ ◐", fg = "#e5c07b" }, { contains = "─ ✓", dim = true }, { contains = "─ ✗", fg = "#e06c75", dim = true }] }],
-  [{ token = "$sub6_title", dim = true }],
-  [{ token = "$sub_more", dim = true, rules = [{ contains = "!", fg = "#e06c75", bold = true, dim = false }] }],
-]
+# prefix+a: open or close the OpenCode subagents panel next to the focused pane
+# (herdr plugin config/herdr/subagents-panel/, linked once with `herdr plugin link`).
+[[keys.command]]
+key = "prefix+a"
+type = "plugin_action"
+command = "subagents-panel.toggle"
+description = "toggle OpenCode subagents panel"
 
 [theme]
 name = "vesper"

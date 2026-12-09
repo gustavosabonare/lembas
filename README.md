@@ -49,6 +49,8 @@ Without an agent (servers, no login), the scripts work on their own:
 | opencode | `config/opencode/cli.json` | `~/.config/opencode/cli.json` |
 | opencode MCP servers (Context7, Playwright, Chrome DevTools) | `config/opencode/opencode.jsonc`, `config/opencode/mcp-browser.sh` | `~/.config/opencode/` (same names) |
 | herdr | `config/herdr/config.toml` | `~/.config/herdr/config.toml` |
+| herdr subagents panel plugin (`prefix+a`) | `config/herdr/subagents-panel/` | `~/.config/herdr/subagents-panel/` |
+| opencode TUI plugin for herdr (`$context`, nav socket) | `config/opencode/herdr-context/` | `~/.config/opencode/herdr-context/` |
 | agent skills (16) | `skills/` | `~/.agents/skills/` |
 | skill origins (third-party) | `config/agents/skill-lock.json` | `~/.agents/.skill-lock.json` |
 

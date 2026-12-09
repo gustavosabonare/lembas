@@ -1,0 +1,27 @@
+id = "subagents-panel"
+name = "Subagents panel"
+version = "0.1.0"
+min_herdr_version = "0.9.5"
+description = "Side panel listing the OpenCode subagents of the focused pane; opens their conversations in panes."
+platforms = ["linux", "macos"]
+
+# Bound to a key with [[keys.command]] type = "plugin_action", command = "subagents-panel.toggle".
+[[actions]]
+id = "toggle"
+title = "Subagents panel: toggle"
+contexts = ["pane"]
+command = ["sh", "run-node.sh", "toggle.js"]
+
+# The panel itself. Opened by `toggle` as a split; the tab to follow arrives in $PANEL_TAB.
+[[panes]]
+id = "panel"
+title = "Subagents"
+placement = "split"
+command = ["sh", "run-node.sh", "panel.js"]
+
+# One subagent conversation (`opencode --session $OC_SESSION`). Opened by the panel.
+[[panes]]
+id = "conversation"
+title = "Subagent conversation"
+placement = "split"
+command = ["sh", "conversation.sh"]

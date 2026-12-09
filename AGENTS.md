@@ -39,7 +39,7 @@ Files are **copied**, never symlinked.
 | `playbooks/zsh-oh-my-zsh.md` | Install zsh, oh-my-zsh and zsh-autosuggestions. |
 | `playbooks/node-nvm.md` | Install nvm, the Node LTS and pnpm. Run it before opencode. |
 | `playbooks/opencode.md` | Install, verify and version-check opencode. |
-| `playbooks/herdr.md` | Install and verify herdr. |
+| `playbooks/herdr.md` | Install and verify herdr, its OpenCode integration and the subagents panel plugin. |
 | `playbooks/herdr-resurrect.md` | Install the herdr-resurrect plugin (session snapshots and restore). Run it after herdr and Node. |
 | `playbooks/browser-mcps.md` | Set up the opencode MCP servers (Context7, Playwright, Chrome DevTools) and Playwright's Chromium. Run it after opencode. |
 | `playbooks/terminal-font.md` | Install JetBrainsMono Nerd Font and set it, at size 10, in the terminal emulator, whatever terminal it is. |

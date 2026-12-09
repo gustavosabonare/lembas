@@ -2,7 +2,7 @@
 
 ## Goal
 
-herdr (terminal workspace manager for AI coding agents) is installed, on `PATH`, and configured with `config/herdr/config.toml` (theme `orng`: vesper base with orng colors, system notifications, onboarding off).
+herdr (terminal workspace manager for AI coding agents) is installed, on `PATH`, and configured with `config/herdr/config.toml` (theme `orng`: vesper base with orng colors, system notifications, onboarding off), with the OpenCode integration and the repo's subagents panel plugin.
 
 ## Preconditions
 
@@ -23,20 +23,20 @@ Then install the OpenCode integration (needs opencode installed, `playbooks/open
 
 It writes generated files into `~/.config/opencode/` (`plugins/herdr-agent-state.js`, `herdr-tui-session.js`, `herdr-opencode/tui.js`, `tui.jsonc`), which are not tracked, and registers `"plugins": ["./herdr-opencode"]` in `cli.json`, which is tracked: the repo copy already contains that line, so `install.sh` keeps it. Restart any running OpenCode TUI afterwards.
 
-The repo adds its own OpenCode TUI plugin, `config/opencode/herdr-context/` (registered as `"./herdr-context"` in `cli.json`). It reports the session's context usage (for example `96K/1M 10%`) to herdr as the pane metadata token `context`, and `config/herdr/config.toml` shows it as `$context` on the Agents sidebar row. It reads the experimental OpenCode endpoint `GET /api/experimental/session/:id/context/usage`; if an OpenCode update changes that endpoint, the token stops updating and nothing else breaks. It is a TUI plugin, not a server plugin, because the OpenCode server is shared by every pane and only the TUI knows its `HERDR_PANE_ID`.
+The repo adds its own OpenCode TUI plugin, `config/opencode/herdr-context/` (registered as `"./herdr-context"` in `cli.json`). It reports the session's context usage (for example `96K/1M 10%`) to herdr as the pane metadata token `context`, and `config/herdr/config.toml` shows it as `$context` on the Agents sidebar row. It reads the experimental OpenCode endpoint `GET /api/experimental/session/:id/context/usage`; if an OpenCode update changes that endpoint, the token stops updating and nothing else breaks. It is a TUI plugin, not a server plugin, because the OpenCode server is shared by every pane and only the TUI knows its `HERDR_PANE_ID`. It also listens on a per-pane Unix socket, `${XDG_RUNTIME_DIR:-/tmp}/opencode-nav-<pane>.sock` (mode 0600), which the subagents panel uses to make that TUI open a session. At startup it clears, once, the `sub*` tokens left by the former sidebar subagent rows.
 
-The same plugin reports the open session's subagents (all descendant sessions, including earlier turns) as tokens `sub1` .. `sub6`, `sub1_title` .. `sub6_title` and `sub_more`. `config/herdr/config.toml` sets `[ui.sidebar.agents.rows_by_agent]` for `opencode` (the usual rows plus one row per token), so they show as a tree under the OpenCode agent, two rows each. The first row has the state (`◐` working, `!` blocked on a permission or question, `✓` done, `✗` failed), the agent, the duration of its latest run (live while running, refreshed every 5 s) and the tokens processed (input + output + reasoning); the second row, dim, has the title. For example:
+Then link the subagents panel plugin, once per machine. `install.sh` copies it to `~/.config/herdr/subagents-panel/`, but herdr only loads it after it is registered in `~/.config/herdr/plugins.json` (machine state, not tracked). Skip if `herdr plugin list` already shows `subagents-panel`; otherwise run `herdr plugin link ~/.config/herdr/subagents-panel`. Needs Node (`playbooks/node-nvm.md`); `run-node.sh` finds it on `PATH` or under `~/.nvm`.
 
-```text
-├─ ✓ explore · 45s · 12K
-│ │  Find the config loader
-│ └─ ✓ general · 20s · 3K
-│      Read the manifest
-└─ ◐ general · 1m05s · 8K
-     Update the playbook
-```
+### Subagents panel
 
-At most 6 subagents plus `+N more` (15 of herdr's 16 rows per agent); blocked ones are never hidden. The tokens are cleared when the TUI leaves the session or closes. Rows are not clickable per subagent, and subagents are not herdr agents. Why it works this way: `docs/adr/0001-opencode-subagents-in-herdr-sidebar.md`.
+`prefix+a` (`[[keys.command]]` with `type = "plugin_action"`, `command = "subagents-panel.toggle"` in `config/herdr/config.toml`) opens a panel on the right of the focused pane (20% width), or closes it. It follows the focused OpenCode pane of its tab and shows the full subagent tree of that pane's root session, live: state icon, agent, run time, tokens, wrapped title and the current tool activity. Data comes from `opencode api` (snapshot plus live event stream from the shared background service); herdr data from its socket and CLI.
+
+- `↑`/`↓`, `j`/`k`, mouse wheel: move the selection.
+- Click or `Enter`: open the subagent's conversation (`opencode --session <id>`) in a pane between the parent and the panel, split in a spiral (right, down, right, ...). At most 4 per parent (the oldest is replaced); an already open one is focused.
+- `p`: make the parent OpenCode TUI show the selected session (through the nav socket above).
+- `q`: close the panel. Closing it also closes the conversation panes it opened.
+
+Why a plugin pane and not sidebar rows: `docs/adr/0002-opencode-subagents-panel-as-herdr-plugin.md`.
 
 ## Verification
 
@@ -45,8 +45,11 @@ herdr --version     # reference: 0.9.5
 cat ~/.config/herdr/config.toml
 herdr integration status | grep opencode   # opencode: current (v13 or newer)
 herdr agent list   # once an OpenCode session has replied, its agent shows a "context" token
-herdr agent get <target>   # while a subagent runs, the opencode agent shows sub1 and sub1_title tokens
+herdr plugin list | grep subagents-panel   # subagents-panel ... enabled
+node ~/.config/herdr/subagents-panel/panel.js --snapshot <root session id>   # prints the subagent tree once (no herdr needed)
 ```
+
+Then press `prefix+a` in a tab with an OpenCode pane: the panel opens on the right; press it again (or `q`) to close it.
 
 Report which method was used and the version.
 
@@ -56,6 +59,7 @@ Report which method was used and the version.
 - curl: `rm ~/.local/bin/herdr`
 - Config: restore from `~/.setup-backup/<timestamp>/`.
 - OpenCode integration: `herdr integration uninstall opencode` (removes its files and the `cli.json` entry; then remove the line from `config/opencode/cli.json` too, or `install.sh` will add it back).
+- Subagents panel: `herdr plugin unlink subagents-panel`; to keep it off, also remove its `manifest` line and the `prefix+a` binding from `config/herdr/config.toml`.
 
 ## Notes
 
