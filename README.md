@@ -49,7 +49,7 @@ Without an agent (servers, no login), the scripts work on their own:
 | opencode | `config/opencode/cli.json` | `~/.config/opencode/cli.json` |
 | opencode MCP servers (Context7, Playwright, Chrome DevTools) | `config/opencode/opencode.jsonc`, `config/opencode/mcp-browser.sh` | `~/.config/opencode/` (same names) |
 | herdr | `config/herdr/config.toml` | `~/.config/herdr/config.toml` |
-| agent skills (15) | `skills/` | `~/.agents/skills/` |
+| agent skills (16) | `skills/` | `~/.agents/skills/` |
 | skill origins (third-party) | `config/agents/skill-lock.json` | `~/.agents/.skill-lock.json` |
 
 Terminal font (JetBrainsMono Nerd Font, size 10, any terminal) is not a file in the manifest. It is applied by `playbooks/terminal-font.md`, because terminal config files are machine-specific.
