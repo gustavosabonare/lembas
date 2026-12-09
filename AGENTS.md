@@ -23,8 +23,9 @@ Do nothing on your own initiative. Never check for drift, update or install unle
 | `bootstrap.sh` | Run by a human on a new machine: git, curl, opencode, then `install.sh`. |
 | `install.sh` | repo -> machine. Copies files from `manifest`, backs up to `~/.setup-backup/<ts>/`. `--dry-run` previews. |
 | `update.sh` | machine -> repo. `--plan` (read-only report), `--yes [--only <repo path>]` (apply). Never copies conflicts. |
-| `manifest` | `<repo path>  <machine path>` pairs, one per line. Files only. |
+| `manifest` | `<repo path>  <machine path>` pairs, one per line. An entry ending in `/` is a whole directory. |
 | `config/` | Files copied by the manifest, grouped by tool. |
+| `skills/` | Agent skills, copied to `~/.agents/skills/`. Own and third-party skills are both kept as files; origins of third-party ones are in `config/agents/skill-lock.json`. |
 | `playbooks/` | Step-by-step instructions for you. |
 | `lib/common.sh` | Shared shell helpers. |
 

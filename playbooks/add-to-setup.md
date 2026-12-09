@@ -42,5 +42,6 @@ git show --stat HEAD               # review what was committed
 
 ## Notes
 
-- `manifest` supports single files only. For a directory, list each file, or extend `lib/common.sh` and ask the user first.
-- Third-party skills, tmux, nvim and zsh plugins are not set up yet; this flow is how they get added.
+- `manifest` entries ending in `/` (on both columns) cover a whole directory, recursively. New files inside it show up as `new-on-machine` in `./update.sh --plan`.
+- **A new skill**: install it however the user likes (for example `npx skills add`), then run `./update.sh --plan` and apply the new `skills/...` entries and the changed `config/agents/skill-lock.json` with `--only`. No manifest change is needed.
+- tmux, nvim and zsh plugins are not set up yet; this flow is how they get added.

@@ -19,7 +19,8 @@ copied=0 unchanged=0 backed=0
 
 while IFS=$'\t' read -r src dest; do
   if [ ! -f "$src" ]; then
-    warn "listed in manifest but missing in repo: ${src#"$SETUP_ROOT"/}"
+    # Only on the machine, not tracked yet (normal inside a directory entry). Never touched here.
+    log "skip    $dest (not in the repo; ./update.sh --plan shows it as new-on-machine)"
     continue
   fi
 

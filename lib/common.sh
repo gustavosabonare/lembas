@@ -34,13 +34,34 @@ expand_path() {
   esac
 }
 
+# Relative paths of all files under a directory (empty output if it does not exist).
+# Skips .DS_Store and anything inside .git/.
+list_files() {
+  [ -d "$1" ] || return 0
+  (cd "$1" && find . -type f | sed 's#^\./##' | awk '!/(^|\/)\.DS_Store$/ && !/(^|\/)\.git\//')
+}
+
 # Prints "<absolute repo path>\t<absolute machine path>" for each manifest entry.
+# An entry ending in "/" is a directory: it expands to every file present on either side,
+# so files that exist only on the machine (new) or only in the repo (missing) are both listed.
 manifest_pairs() {
-  local src dest _
+  local src dest _ rsrc rdest rel
   while read -r src dest _; do
     case "${src:-}" in ''|'#'*) continue ;; esac
     [ -n "${dest:-}" ] || die "bad manifest line (needs 2 columns): $src"
-    printf '%s\t%s\n' "$SETUP_ROOT/$src" "$(expand_path "$dest")"
+    case "$src" in
+      */)
+        [ "${dest%/}" != "$dest" ] || die "directory entry needs a trailing / on both columns: $src $dest"
+        rsrc="$SETUP_ROOT/$src"
+        rdest="$(expand_path "${dest%/}")"
+        while IFS= read -r rel; do
+          [ -n "$rel" ] && printf '%s\t%s\n' "$rsrc$rel" "$rdest/$rel"
+        done < <( { list_files "$rsrc"; list_files "$rdest"; } | sort -u )
+        ;;
+      *)
+        printf '%s\t%s\n' "$SETUP_ROOT/$src" "$(expand_path "$dest")"
+        ;;
+    esac
   done < "$MANIFEST"
 }
 
@@ -84,3 +105,8 @@ state_set() {
   printf '%s\t%s\n' "$1" "$2" >> "$tmp"
   mv "$tmp" "$STATE_FILE"
 }
+
+# Fail fast on a malformed manifest. `die` inside the process substitutions used by the
+# scripts would not stop them, so check once here, in the main shell.
+[ -f "$MANIFEST" ] || die "manifest not found: $MANIFEST"
+manifest_pairs > /dev/null

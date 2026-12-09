@@ -48,6 +48,8 @@ Without an agent (servers, no login), the scripts work on their own:
 | zsh + oh-my-zsh (no plugins) | `config/zsh/.zshrc` | `~/.zshrc` |
 | opencode | `config/opencode/cli.json` | `~/.config/opencode/cli.json` |
 | herdr | `config/herdr/config.toml` | `~/.config/herdr/config.toml` |
+| agent skills (15) | `skills/` | `~/.agents/skills/` |
+| skill origins (third-party) | `config/agents/skill-lock.json` | `~/.agents/.skill-lock.json` |
 
 Machine-specific shell settings go in `~/.zshrc.local` (not versioned).
 
