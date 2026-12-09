@@ -15,7 +15,7 @@ The repo is the source of truth. Files are copied (not symlinked) between the re
    ```sh
    cd ~/tool-box && ./bootstrap.sh
    ```
-4. Open the repo with an agent (`opencode`) and ask it to run the playbooks listed in `AGENTS.md`: zsh + oh-my-zsh, Node (nvm), herdr, and the opencode version check.
+4. Open the repo with an agent (`opencode`) and ask it to run the playbooks listed in `AGENTS.md`: zsh + oh-my-zsh, Node (nvm), herdr, the opencode version check, and the opencode MCP servers.
 5. Log in by hand where needed (credentials are never stored here): opencode (start it and follow the login flow), `gh auth login`, SSH keys.
 
 macOS needs Homebrew first (https://brew.sh). On Linux, `bootstrap.sh` uses `apt`.
@@ -47,6 +47,7 @@ Without an agent (servers, no login), the scripts work on their own:
 |---|---|---|
 | zsh + oh-my-zsh + zsh-autosuggestions + `proj` alias | `config/zsh/.zshrc` | `~/.zshrc` |
 | opencode | `config/opencode/cli.json` | `~/.config/opencode/cli.json` |
+| opencode MCP servers (Context7, Playwright, Chrome DevTools) | `config/opencode/opencode.jsonc`, `config/opencode/mcp-browser.sh` | `~/.config/opencode/` (same names) |
 | herdr | `config/herdr/config.toml` | `~/.config/herdr/config.toml` |
 | agent skills (15) | `skills/` | `~/.agents/skills/` |
 | skill origins (third-party) | `config/agents/skill-lock.json` | `~/.agents/.skill-lock.json` |

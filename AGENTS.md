@@ -21,7 +21,7 @@ Do nothing on your own initiative. Never check for drift, update or install unle
 | Path | Purpose |
 |---|---|
 | `bootstrap.sh` | Run by a human on a new machine: git, curl, opencode, then `install.sh`. |
-| `install.sh` | repo -> machine. Copies files from `manifest`, backs up to `~/.setup-backup/<ts>/`. `--dry-run` previews. |
+| `install.sh` | repo -> machine. Copies files from `manifest`, backs up to `~/.setup-backup/<ts>/`. `--dry-run` previews, `--only <repo path>` limits it to one entry. |
 | `update.sh` | machine -> repo. `--plan` (read-only report), `--yes [--only <repo path>]` (apply). Never copies conflicts. |
 | `manifest` | `<repo path>  <machine path>` pairs, one per line. An entry ending in `/` is a whole directory. |
 | `config/` | Files copied by the manifest, grouped by tool. |
@@ -39,6 +39,7 @@ Files are **copied**, never symlinked.
 | `playbooks/node-nvm.md` | Install nvm, the Node LTS and pnpm. Run it before opencode. |
 | `playbooks/opencode.md` | Install, verify and version-check opencode. |
 | `playbooks/herdr.md` | Install and verify herdr. |
+| `playbooks/browser-mcps.md` | Set up the opencode MCP servers (Context7, Playwright, Chrome DevTools) and Playwright's Chromium. Run it after opencode. |
 | `playbooks/_template.md` | Copy this when adding a new tool playbook. |
 
 ## Rules (apply to every flow and playbook)
