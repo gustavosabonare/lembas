@@ -116,17 +116,6 @@ function flattenTree(sessions, rootId) {
   return out;
 }
 
-// Tree prefixes for a row: first line ("│ ├ ") and continuation lines ("│ │ ").
-function treePrefixes(row) {
-  let base = '';
-  for (let i = 0; i < row.isLast.length - 1; i++) base += row.isLast[i] ? '  ' : '│ ';
-  const self = row.isLast[row.isLast.length - 1];
-  return {
-    first: base + (self ? '└ ' : '├ '),
-    cont: base + (self ? '  ' : '│ ') + (row.hasChildren ? '│ ' : '  '),
-  };
-}
-
 // ---------- text width helpers (code points; good enough for a narrow panel) ----------
 
 function chars(s) { return Array.from(s || ''); }
@@ -161,46 +150,151 @@ function wrap(s, w) {
   return lines.length ? lines : [''];
 }
 
-// ---------- rendering ----------
+// ---------- rendering: "cards" layout ----------
+// One rounded card per subagent: status glyph + agent on the top border, run time · tokens on the
+// right, title (up to 2 lines) inside, then the current tool activity while running/blocked.
+// Colors follow the opencode "orng" palette on herdr's vesper-based theme ([theme.custom] in
+// config/herdr/config.toml): change them together. Every line is painted on THEME.bg (herdr's
+// sidebar_bg) so the panel looks the same whatever the terminal background is.
 
-const ICONS = {
-  running: { icon: '◐', style: 'yellow' },
-  blocked: { icon: '!', style: 'redBold' },
-  done: { icon: '✓', style: 'dim' },
-  failed: { icon: '✗', style: 'red' },
+const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const THEME = {
+  accent: hex('#EC5B2B'), accent2: hex('#EE7948'),
+  bg: hex('#141414'), activeRow: hex('#1e1e1e'),
+  text: hex('#eeeeee'), muted: hex('#808080'), faint: hex('#4a4a4a'),
+  red: hex('#e06c75'), yellow: hex('#e5c07b'), green: hex('#98c379'),
 };
 
-// Build the body as a list of lines. Each line is a list of segments [{text, style}]
-// plus the index of the row (subagent) it belongs to, so clicks map back to rows.
+// Nerd Font glyphs need JetBrainsMono Nerd Font (playbooks/terminal-font.md); 'plain' is Unicode only.
+const GLYPHS = {
+  nerd: {
+    running: '●', blocked: '◆', done: '', failed: '', title: '', ask: '',
+    spin: ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'],
+  },
+  plain: { running: '●', blocked: '◆', done: '✓', failed: '✗', title: '▣', ask: '?', spin: ['◐', '◓', '◑', '◒'] },
+};
+function glyphSet(name) { return GLYPHS[name] || GLYPHS.nerd; }
+
+const STATUS_COLOR = { running: THEME.accent2, blocked: THEME.yellow, done: THEME.green, failed: THEME.red };
+const SPIN_MS = 100; // one spinner step per SPIN_MS
+
+// A line is a list of segments { text, fg, bg, bold }; fg/bg are [r, g, b] or null (text / panel bg).
+const seg = (text, fg, bg, bold) => ({ text, fg: fg || null, bg: bg || null, bold: !!bold });
+const segsWidth = (segs) => segs.reduce((a, g) => a + width(g.text), 0);
+
+function countStatuses(state, rows) {
+  const counts = { running: 0, blocked: 0, done: 0, failed: 0 };
+  for (const r of rows) counts[sessionStatus(r.session, state)]++;
+  return counts;
+}
+
+// Header: "<icon> Subagents          <pane>", status count chips, a rule. Returns 3 lines.
+// state may be null (nothing loaded yet): the chips line is then empty.
+function renderHeader(state, rows, paneId, width_, G) {
+  const T = THEME;
+  const lead = ' ' + G.title + ' ';
+  const pane = truncate(paneId || '', Math.max(0, width_ - width(lead) - width('Subagents') - 2));
+  const gap = Math.max(1, width_ - 1 - width(lead) - width('Subagents') - width(pane));
+  const title = [seg(lead, T.accent), seg('Subagents', T.text, null, true), seg(' '.repeat(gap)), seg(pane, T.muted)];
+
+  let chips = [];
+  if (state && rows.length) {
+    const counts = countStatuses(state, rows);
+    const chip = (st, label) => [seg(G[st] + ' ', STATUS_COLOR[st]), seg(String(counts[st]), T.text, null, true), seg(label ? ' ' + label : '', T.muted)];
+    const build = (full) => {
+      const items = [];
+      if (counts.running) items.push(chip('running', full ? 'running' : ''));
+      if (counts.blocked) items.push(chip('blocked', full ? 'needs you' : ''));
+      if (counts.done) items.push(chip('done', ''));
+      if (counts.failed) items.push(chip('failed', ''));
+      const out = [seg(' ')];
+      items.forEach((it, i) => { if (i) out.push(seg(full ? '  ' : ' ')); out.push(...it); });
+      return out;
+    };
+    chips = build(true);
+    if (segsWidth(chips) > width_ - 1) chips = build(false);
+  }
+  const rule = [seg(' ' + '─'.repeat(Math.max(0, width_ - 2)), T.faint)];
+  return [title, chips, rule];
+}
+
+// Body: list of { row, segs } (row = index into rows, so clicks and scrolling map back to subagents).
 // state: { rootId, sessions: Map, active: Set, blocked: Set, activity: Map }
-function renderBody(state, rows, width_, now, selected) {
+function renderBody(state, rows, width_, now, selected, G) {
+  G = G || GLYPHS.nerd;
+  const T = THEME;
   const lines = [];
   rows.forEach((row, idx) => {
     const s = row.session;
     const status = sessionStatus(s, state);
-    const { icon, style } = ICONS[status];
-    const pre = treePrefixes(row);
+    const live = status === 'running' || status === 'blocked';
     const sel = idx === selected;
-    const rt = formatDuration(runTime(s, status === 'running' || status === 'blocked', now));
-    const meta = [s.agent || '?', rt, compactNumber(totalTokens(s.tokens))].join(' · ');
-    const avail = width_ - width(pre.first) - 2;
-    lines.push({ row: idx, segs: [
-      { text: pre.first, style: 'dim' },
-      { text: icon, style },
-      { text: ' ' },
-      { text: truncate(meta, avail), style: sel ? 'selected' : (status === 'done' ? 'dim' : null) },
-    ] });
-    const titleWidth = Math.max(1, width_ - width(pre.cont));
-    for (const t of wrap(s.title || s.id, titleWidth)) {
-      lines.push({ row: idx, segs: [{ text: pre.cont, style: 'dim' }, { text: t, style: sel ? 'selectedTitle' : (status === 'done' ? 'dim' : null) }] });
+    const bg = sel ? T.activeRow : null;
+    const border = sel ? T.accent : status === 'blocked' ? T.yellow : T.faint;
+    const dimmed = status === 'done' || status === 'failed';
+    const indent = Math.min(row.depth * 2, Math.max(0, width_ - 2 - 16));
+    const cw = Math.max(8, width_ - 2 - indent); // card outer width
+    const inner = cw - 4;                         // text width between "│ " and " │"
+    const pad = [seg(' '.repeat(1 + indent))];
+    const edge = (t) => seg(t, border, bg);
+    const push = (segs) => lines.push({ row: idx, segs: pad.concat(segs) });
+
+    // Top border: "╭─ ● agent ───── 3m12s · 48K ╮" (tokens dropped when it does not fit).
+    const time = formatDuration(runTime(s, live, now));
+    const tok = compactNumber(totalTokens(s.tokens));
+    const glyph = G[status];
+    const name = s.agent || '?';
+    // fixed parts: "╭─ " + glyph + " " + " ─ " (1-wide fill) + " ╮" = 9 + glyph
+    const room = cw - 9 - width(glyph);
+    const withTok = room - Math.min(width(name), 6) >= width(time + ' · ' + tok);
+    const meta = withTok ? time + ' · ' + tok : time;
+    const agent = truncate(name, Math.max(1, room - width(meta)));
+    const fill = '─'.repeat(Math.max(1, cw - 8 - width(glyph) - width(agent) - width(meta)));
+    push([
+      edge('╭─ '), seg(glyph + ' ', STATUS_COLOR[status], bg), seg(agent, sel ? T.accent2 : T.text, bg, true),
+      edge(' ' + fill + ' '), seg(time, dimmed ? T.muted : T.text, bg),
+      ...(withTok ? [seg(' · ', T.faint, bg), seg(tok, T.muted, bg)] : []), edge(' ╮'),
+    ]);
+
+    const body = (segs) => push([edge('│ '), ...segs, seg(' '.repeat(Math.max(0, inner - segsWidth(segs))), null, bg), edge(' │')]);
+    let title = wrap(s.title || s.id, inner);
+    if (title.length > 2) title = [title[0], truncate(title.slice(1).join(' '), inner)];
+    for (const t of title) body([seg(t, dimmed && !sel ? T.muted : T.text, bg, sel)]);
+
+    if (live) {
+      const blocked = status === 'blocked';
+      const lead = blocked ? G.ask : G.spin[Math.floor(now / SPIN_MS) % G.spin.length];
+      const act = blocked ? 'waiting for permission/answer' : (summarizeTool(state.activity.get(s.id)) || 'working…');
+      body([seg(lead + ' ', blocked ? T.yellow : T.accent2, bg), seg(truncate(act, inner - width(lead) - 1), blocked ? T.yellow : T.muted, bg)]);
     }
-    if (status === 'running' || status === 'blocked') {
-      const act = status === 'blocked' ? 'waiting for permission/answer' : summarizeTool(state.activity.get(s.id));
-      if (act) lines.push({ row: idx, segs: [{ text: pre.cont, style: 'dim' }, { text: truncate(act, titleWidth), style: status === 'blocked' ? 'red' : 'dim' }] });
-    }
+    push([edge('╰' + '─'.repeat(Math.max(0, cw - 2)) + '╯')]);
   });
   return lines;
 }
+
+// Footer: a rule and one line, either the key help or a flash message (yellow).
+function renderFooter(width_, message) {
+  const T = THEME;
+  const rule = [seg(' ' + '─'.repeat(Math.max(0, width_ - 2)), T.faint)];
+  if (message) return [rule, [seg(' '), seg(truncate(message, width_ - 1), T.yellow)]];
+  const keys = [['↑↓', 'select'], ['⏎', 'open'], ['p', 'parent'], ['q', 'close']];
+  const build = (sep, labels) => { // labels: which keys keep their label
+    const line = [seg(' ')];
+    keys.forEach(([key, label], i) => {
+      if (i) line.push(seg(sep, T.faint));
+      line.push(seg(key, T.accent2));
+      if (labels[i]) line.push(seg(' ' + label, T.muted));
+    });
+    return line;
+  };
+  // Widest variant that fits: all labels with dots, without dots, without "select", keys only.
+  const all = [true, true, true, true], none = [false, false, false, false];
+  const variants = [build(' · ', all), build('  ', all), build('  ', [false, true, true, true]), build('  ', none)];
+  return [rule, variants.find((l) => segsWidth(l) <= width_) || variants[variants.length - 1]];
+}
+
+// Plain notice line ("Loading…", "No OpenCode in this tab"...).
+function noticeLine(text, width_) { return [seg(' ' + truncate(text, width_ - 1), THEME.muted)]; }
 
 // Scroll offset that keeps the selected row's lines visible.
 function scrollFor(lines, selected, height, prevOffset) {
@@ -214,20 +308,24 @@ function scrollFor(lines, selected, height, prevOffset) {
   return Math.max(0, off);
 }
 
-const STYLES = {
-  dim: '\x1b[2m', yellow: '\x1b[33m', red: '\x1b[31m', redBold: '\x1b[1;31m',
-  bold: '\x1b[1m', selected: '\x1b[7m', selectedTitle: '\x1b[1m', header: '\x1b[1;36m',
-};
-
-function segsToAnsi(segs) {
-  return segs.map((g) => (g.style && STYLES[g.style] ? STYLES[g.style] + g.text + '\x1b[0m' : g.text)).join('');
+// Truecolor ANSI for one line, painted on the panel background and padded (or clipped) to width_.
+function segsToAnsi(segs, width_) {
+  const T = THEME;
+  let used = 0, out = '';
+  for (const g of segs) {
+    let text = g.text;
+    if (width_ != null) {
+      const room = width_ - used;
+      if (room <= 0) break;
+      if (width(text) > room) text = chars(text).slice(0, room).join('');
+    }
+    used += width(text);
+    out += '\x1b[' + (g.bold ? 1 : 22) + ';38;2;' + (g.fg || T.text).join(';') + ';48;2;' + (g.bg || T.bg).join(';') + 'm' + text;
+  }
+  if (width_ != null && used < width_) out += '\x1b[22;48;2;' + T.bg.join(';') + 'm' + ' '.repeat(width_ - used);
+  return out + '\x1b[0m';
 }
 function segsToPlain(segs) { return segs.map((g) => g.text).join(''); }
-
-function headerText(paneId, rootSession) {
-  const title = rootSession ? (rootSession.title || rootSession.id) : '…';
-  return 'opencode · ' + paneId + ' · ' + title;
-}
 
 // ---------- herdr conversation pane layout ----------
 
@@ -274,6 +372,7 @@ function navSocketPath(paneId, runtimeDir) {
 
 module.exports = {
   compactNumber, formatDuration, totalTokens, sessionStatus, runTime, summarizeTool, latestToolFromMessages,
-  flattenTree, treePrefixes, truncate, wrap, width, renderBody, scrollFor, segsToAnsi, segsToPlain, headerText,
+  flattenTree, truncate, wrap, width, renderHeader, renderBody, renderFooter, noticeLine, scrollFor, segsToAnsi, segsToPlain,
+  glyphSet, THEME,
   nextSplit, evictions, MAX_CONVERSATIONS, navSocketPath, splitIdToPath, rightSplitPathOf,
 };

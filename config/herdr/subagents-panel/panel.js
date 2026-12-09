@@ -2,7 +2,7 @@
 // Subagents panel for herdr: lists the subagent sessions of the focused OpenCode pane of a tab.
 // Usage:
 //   panel.js [--tab <tabId>]                     interactive panel (herdr plugin pane `panel`; tab from $PANEL_TAB)
-//   panel.js --snapshot <rootSessionID> [--width N]   print the tree once as plain text (no herdr needed)
+//   panel.js --snapshot <rootSessionID> [--width N] [--color]   print the tree once (no herdr needed)
 'use strict';
 
 const net = require('net');
@@ -14,20 +14,25 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--tab' || a === '--snapshot' || a === '--width') out[a.slice(2)] = argv[++i];
+    else if (a === '--color') out.color = true;
   }
   return out;
 }
 
 // ---------- snapshot mode ----------
 
-async function snapshotMode(rootId, width) {
+// Glyph set: Nerd Font by default; SUBAGENTS_PANEL_ICONS=plain for plain Unicode.
+const G = M.glyphSet(process.env.SUBAGENTS_PANEL_ICONS);
+
+async function snapshotMode(rootId, width, color) {
   const data = await oc.snapshot(rootId);
   const rows = M.flattenTree(data.sessions, rootId);
   const now = Date.now();
-  const lines = [M.truncate(M.headerText('-', data.root), width), '─'.repeat(width)];
-  if (!rows.length) lines.push('No subagents');
-  for (const l of M.renderBody(data, rows, width, now, -1)) lines.push(M.segsToPlain(l.segs));
-  process.stdout.write(lines.join('\n') + '\n');
+  const lines = M.renderHeader(data, rows, '-', width, G);
+  if (!rows.length) lines.push(M.noticeLine('No subagents', width));
+  for (const l of M.renderBody(data, rows, width, now, -1, G)) lines.push(l.segs);
+  const fmt = color ? (l) => M.segsToAnsi(l, width) : (l) => M.segsToPlain(l).replace(/\s+$/, '');
+  process.stdout.write(lines.map(fmt).join('\n') + '\n');
 }
 
 // ---------- interactive mode ----------
@@ -81,24 +86,28 @@ function interactive(tabId) {
     const W = Math.max(10, out.columns || 40);
     const H = Math.max(4, out.rows || 20);
     const now = Date.now();
-    const header = S.parentPane ? M.headerText(S.parentPane, S.data && S.data.root) : 'opencode';
-    const frame = ['\x1b[1;36m' + M.truncate(header, W) + '\x1b[0m', '\x1b[2m' + '─'.repeat(W) + '\x1b[0m'];
-    const bodyH = H - 3;
+    const frame = M.renderHeader(S.data, S.rows, S.parentPane || 'opencode', W, G);
+    const footer = M.renderFooter(W, now < S.messageUntil ? S.message : '');
+    S.bodyTop = frame.length + 1;
+    const bodyH = Math.max(0, H - frame.length - footer.length);
     if (S.data && S.rows.length) {
       const sel = selectedIndex();
       if (sel >= 0) S.selectedId = S.rows[sel].session.id;
-      S.lines = M.renderBody(S.data, S.rows, W, now, sel);
+      S.lines = M.renderBody(S.data, S.rows, W, now, sel, G);
       S.scroll = M.scrollFor(S.lines, sel, bodyH, S.scroll);
-      for (const l of S.lines.slice(S.scroll, S.scroll + bodyH)) frame.push(M.segsToAnsi(l.segs));
+      for (const l of S.lines.slice(S.scroll, S.scroll + bodyH)) frame.push(l.segs);
     } else {
       S.lines = [];
-      const text = S.notice || (S.data ? 'No subagents yet' : 'Loading…');
-      frame.push('\x1b[2m' + M.truncate(text, W) + '\x1b[0m');
+      frame.push(M.noticeLine(S.notice || (S.data ? 'No subagents yet' : 'Loading…'), W));
     }
-    while (frame.length < H - 1) frame.push('');
-    const status = now < S.messageUntil ? S.message : '↑↓ select · enter/click open · p show in parent · q close';
-    frame.push((now < S.messageUntil ? '\x1b[33m' : '\x1b[2m') + M.truncate(status, W) + '\x1b[0m');
-    out.write('\x1b[H' + frame.map((l) => l + '\x1b[K').join('\r\n') + '\x1b[J');
+    while (frame.length < H - footer.length) frame.push([]);
+    frame.push(...footer);
+    out.write('\x1b[H' + frame.slice(0, H).map((l) => M.segsToAnsi(l, W)).join('\r\n'));
+  }
+
+  // Re-render often while a subagent runs (spinner), else once a second (live run times).
+  function spinning() {
+    return !!S.data && S.rows.some((r) => S.data.active.has(r.session.id) && !S.data.blocked.has(r.session.id));
   }
 
   // ----- OpenCode data -----
@@ -359,7 +368,11 @@ function interactive(tabId) {
   render();
   herdr.subscribe(['pane.focused', 'pane.updated', 'pane.closed', 'tab.focused'], (m) => { onHerdrEvent(m).catch(() => {}); }, refreshPanes);
   startStream();
-  setInterval(render, 1000);            // live run times
+  let lastTick = 0;
+  setInterval(() => {                   // spinner + live run times
+    const now = Date.now();
+    if (spinning() || now - lastTick >= 1000) { lastTick = now; render(); }
+  }, 100);
   setInterval(refreshPanes, 10000);     // reconcile panes we may have missed
   setInterval(() => requestSnapshot(0), 30000); // safety net for missed OpenCode events
 }
@@ -369,10 +382,10 @@ function interactive(tabId) {
 const args = parseArgs(process.argv.slice(2));
 const tab = args.tab || process.env.PANEL_TAB || process.env.HERDR_TAB_ID;
 if (args.snapshot) {
-  snapshotMode(args.snapshot, Math.max(20, parseInt(args.width, 10) || 60)).catch((e) => { console.error(e.message); process.exit(1); });
+  snapshotMode(args.snapshot, Math.max(24, parseInt(args.width, 10) || 40), args.color).catch((e) => { console.error(e.message); process.exit(1); });
 } else if (tab) {
   interactive(tab);
 } else {
-  console.error('usage: panel.js [--tab <tabId>] | --snapshot <rootSessionID> [--width N]   (tab also from $PANEL_TAB)');
+  console.error('usage: panel.js [--tab <tabId>] | --snapshot <rootSessionID> [--width N] [--color]   (tab also from $PANEL_TAB)');
   process.exit(2);
 }

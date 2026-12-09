@@ -29,7 +29,7 @@ Then link the subagents panel plugin, once per machine. `install.sh` copies it t
 
 ### Subagents panel
 
-`prefix+a` (`[[keys.command]]` with `type = "plugin_action"`, `command = "subagents-panel.toggle"` in `config/herdr/config.toml`) opens a panel on the right of the focused pane (20% width), or closes it. It follows the focused OpenCode pane of its tab and shows the full subagent tree of that pane's root session, live: state icon, agent, run time, tokens, wrapped title and the current tool activity. Data comes from `opencode api` (snapshot plus live event stream from the shared background service); herdr data from its socket and CLI.
+`prefix+a` (`[[keys.command]]` with `type = "plugin_action"`, `command = "subagents-panel.toggle"` in `config/herdr/config.toml`) opens a panel on the right of the focused pane (20% width), or closes it. It follows the focused OpenCode pane of its tab and shows the full subagent tree of that pane's root session, live, as one rounded card per subagent (nested subagents indented): status icon, agent, run time and tokens on the top border, the title (up to 2 lines) and, while it runs, a spinner with the current tool activity. The header counts subagents per status; the selected card has an orange border, one waiting for you a yellow one. Colors are the opencode "orng" palette on the herdr theme (`THEME` in `model.js`, keep it in sync with `[theme.custom]`). Icons need JetBrainsMono Nerd Font (`playbooks/terminal-font.md`); set `SUBAGENTS_PANEL_ICONS=plain` in the environment herdr starts with for plain Unicode. Data comes from `opencode api` (snapshot plus live event stream from the shared background service); herdr data from its socket and CLI.
 
 - `↑`/`↓`, `j`/`k`, mouse wheel: move the selection.
 - Click or `Enter`: open the subagent's conversation (`opencode --session <id>`) in a pane between the parent and the panel, split in a spiral (right, down, right, ...). At most 4 per parent (the oldest is replaced); an already open one is focused.
@@ -46,7 +46,7 @@ cat ~/.config/herdr/config.toml
 herdr integration status | grep opencode   # opencode: current (v13 or newer)
 herdr agent list   # once an OpenCode session has replied, its agent shows a "context" token
 herdr plugin list | grep subagents-panel   # subagents-panel ... enabled
-node ~/.config/herdr/subagents-panel/panel.js --snapshot <root session id>   # prints the subagent tree once (no herdr needed)
+node ~/.config/herdr/subagents-panel/panel.js --snapshot <root session id> [--color]   # prints the subagent cards once (no herdr needed)
 ```
 
 Then press `prefix+a` in a tab with an OpenCode pane: the panel opens on the right; press it again (or `q`) to close it.
