@@ -39,6 +39,7 @@ Files are **copied**, never symlinked.
 | `playbooks/node-nvm.md` | Install nvm, the Node LTS and pnpm. Run it before opencode. |
 | `playbooks/opencode.md` | Install, verify and version-check opencode. |
 | `playbooks/herdr.md` | Install and verify herdr. |
+| `playbooks/herdr-resurrect.md` | Install the herdr-resurrect plugin (session snapshots and restore). Run it after herdr and Node. |
 | `playbooks/browser-mcps.md` | Set up the opencode MCP servers (Context7, Playwright, Chrome DevTools) and Playwright's Chromium. Run it after opencode. |
 | `playbooks/terminal-font.md` | Set the terminal emulator's font size to 10, whatever terminal it is. |
 | `playbooks/_template.md` | Copy this when adding a new tool playbook. |
