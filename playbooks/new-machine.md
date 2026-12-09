@@ -21,6 +21,7 @@ This machine has the whole setup from the repo: files from `manifest` applied, e
    3. `playbooks/opencode.md`
    4. `playbooks/herdr.md`
    5. `playbooks/browser-mcps.md`
+   6. `playbooks/terminal-font.md`
 6. **Verify** with each playbook's verification step.
 7. **Report**: a table of tool, method used, version, and result. Then list the manual steps left: log in to opencode, `gh auth login`, SSH keys, and anything in `~/.zshrc.local` the user wants for this machine.
 

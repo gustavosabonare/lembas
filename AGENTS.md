@@ -40,6 +40,7 @@ Files are **copied**, never symlinked.
 | `playbooks/opencode.md` | Install, verify and version-check opencode. |
 | `playbooks/herdr.md` | Install and verify herdr. |
 | `playbooks/browser-mcps.md` | Set up the opencode MCP servers (Context7, Playwright, Chrome DevTools) and Playwright's Chromium. Run it after opencode. |
+| `playbooks/terminal-font.md` | Set the terminal emulator's font size to 10, whatever terminal it is. |
 | `playbooks/_template.md` | Copy this when adding a new tool playbook. |
 
 ## Rules (apply to every flow and playbook)

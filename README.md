@@ -15,7 +15,7 @@ The repo is the source of truth. Files are copied (not symlinked) between the re
    ```sh
    cd ~/tool-box && ./bootstrap.sh
    ```
-4. Open the repo with an agent (`opencode`) and ask it to run the playbooks listed in `AGENTS.md`: zsh + oh-my-zsh, Node (nvm), herdr, the opencode version check, and the opencode MCP servers.
+4. Open the repo with an agent (`opencode`) and ask it to run the playbooks listed in `AGENTS.md`: zsh + oh-my-zsh, Node (nvm), herdr, the opencode version check, the opencode MCP servers, and the terminal font size.
 5. Log in by hand where needed (credentials are never stored here): opencode (start it and follow the login flow), `gh auth login`, SSH keys.
 
 macOS needs Homebrew first (https://brew.sh). On Linux, `bootstrap.sh` uses `apt`.
@@ -51,6 +51,8 @@ Without an agent (servers, no login), the scripts work on their own:
 | herdr | `config/herdr/config.toml` | `~/.config/herdr/config.toml` |
 | agent skills (15) | `skills/` | `~/.agents/skills/` |
 | skill origins (third-party) | `config/agents/skill-lock.json` | `~/.agents/.skill-lock.json` |
+
+Terminal font size (10, any terminal) is not a file in the manifest. It is applied by `playbooks/terminal-font.md`, because terminal config files are machine-specific.
 
 Machine-specific shell settings go in `~/.zshrc.local` (not versioned). `proj <name>` jumps to `$PROJ_DIR/<name>` (default `~/Projetos`, with tab completion); set `PROJ_DIR` there, for example `export PROJ_DIR=/mnt/e/Projetos`.
 
