@@ -8,6 +8,7 @@ config/zsh/orng.zsh-theme       ~/.oh-my-zsh/custom/themes/orng.zsh-theme
 config/opencode/cli.json        ~/.config/opencode/cli.json
 config/opencode/opencode.jsonc  ~/.config/opencode/opencode.jsonc
 config/opencode/mcp-browser.sh  ~/.config/opencode/mcp-browser.sh
+config/opencode/herdr-context/  ~/.config/opencode/herdr-context/
 config/herdr/config.toml        ~/.config/herdr/config.toml
 
 # Agent skills (own + third-party), copied as files. The lock records where third-party ones came from.

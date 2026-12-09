@@ -3,6 +3,15 @@ onboarding = false
 [ui.toast]
 delivery = "system"
 
+# Agents sidebar: default rows plus "$context", the OpenCode context usage
+# reported by config/opencode/herdr-context/tui.js (e.g. "96K/1M 10%").
+[ui.sidebar.agents]
+row_gap = 0
+rows = [
+  ["state_icon", "machine", "workspace", "tab"],
+  ["agent", "$context"],
+]
+
 [theme]
 name = "vesper"
 auto_switch = false

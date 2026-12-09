@@ -23,12 +23,15 @@ Then install the OpenCode integration (needs opencode installed, `playbooks/open
 
 It writes generated files into `~/.config/opencode/` (`plugins/herdr-agent-state.js`, `herdr-tui-session.js`, `herdr-opencode/tui.js`, `tui.jsonc`), which are not tracked, and registers `"plugins": ["./herdr-opencode"]` in `cli.json`, which is tracked: the repo copy already contains that line, so `install.sh` keeps it. Restart any running OpenCode TUI afterwards.
 
+The repo adds its own OpenCode TUI plugin, `config/opencode/herdr-context/` (registered as `"./herdr-context"` in `cli.json`). It reports the session's context usage (for example `96K/1M 10%`) to herdr as the pane metadata token `context`, and `config/herdr/config.toml` shows it as `$context` on the Agents sidebar row. It reads the experimental OpenCode endpoint `GET /api/experimental/session/:id/context/usage`; if an OpenCode update changes that endpoint, the token stops updating and nothing else breaks. It is a TUI plugin, not a server plugin, because the OpenCode server is shared by every pane and only the TUI knows its `HERDR_PANE_ID`.
+
 ## Verification
 
 ```sh
 herdr --version     # reference: 0.9.5
 cat ~/.config/herdr/config.toml
 herdr integration status | grep opencode   # opencode: current (v13 or newer)
+herdr agent list   # once an OpenCode session has replied, its agent shows a "context" token
 ```
 
 Report which method was used and the version.

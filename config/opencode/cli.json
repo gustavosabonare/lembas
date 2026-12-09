@@ -3,5 +3,5 @@
   "theme": {
     "name": "orng"
   },
-  "plugins": ["./herdr-opencode"]
+  "plugins": ["./herdr-opencode", "./herdr-context"]
 }
