@@ -1,0 +1,8 @@
+.env*
+*.key
+*.pem
+id_*
+.credentials.json
+service.json
+*.sock
+*.log
