@@ -21,5 +21,18 @@ ZSH_THEME="robbyrussell"
 plugins=()
 [ -r "$ZSH/oh-my-zsh.sh" ] && source "$ZSH/oh-my-zsh.sh"
 
+# zsh-autosuggestions: loaded from wherever it is installed (oh-my-zsh custom dir,
+# brew, or apt), so the install method does not matter. Silently skipped if missing.
+for _zas in \
+  "${ZSH_CUSTOM:-$ZSH/custom}/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh" \
+  "${HOMEBREW_PREFIX:-/nonexistent}/share/zsh-autosuggestions/zsh-autosuggestions.zsh" \
+  /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh; do
+  if [ -r "$_zas" ]; then
+    source "$_zas"
+    break
+  fi
+done
+unset _zas
+
 # Local overrides
 [ -f "$HOME/.zshrc.local" ] && source "$HOME/.zshrc.local"

@@ -2,7 +2,7 @@
 
 ## Goal
 
-zsh is installed and set as the login shell, oh-my-zsh is installed in `~/.oh-my-zsh` with **no plugins**, and `~/.zshrc` is the one from this repo (`config/zsh/.zshrc`).
+zsh is installed and set as the login shell, oh-my-zsh is installed in `~/.oh-my-zsh` with an empty `plugins=()` list, `zsh-autosuggestions` is installed and loaded, and `~/.zshrc` is the one from this repo (`config/zsh/.zshrc`).
 
 ## Preconditions
 
@@ -19,15 +19,24 @@ zsh is installed and set as the login shell, oh-my-zsh is installed in `~/.oh-my
    RUNZSH=no CHSH=no KEEP_ZSHRC=yes \
      sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)"
    ```
-3. **`.zshrc`.** From the repo root run `./install.sh --dry-run`, show the output to the user, then `./install.sh`. It backs up any existing `~/.zshrc` to `~/.setup-backup/<timestamp>/`.
-4. **Login shell.** Show the user `chsh -s "$(command -v zsh)"` and run it only after they confirm (it asks for their password).
+3. **zsh-autosuggestions.** Skip if it is already present in any of: `~/.oh-my-zsh/custom/plugins/zsh-autosuggestions`, `$(brew --prefix)/share/zsh-autosuggestions`, `/usr/share/zsh-autosuggestions`. `config/zsh/.zshrc` loads it from whichever exists. Install order:
+   1. **apt/brew**: Linux `sudo apt-get install -y zsh-autosuggestions` (Ubuntu 20.04 has 0.6.4); macOS `brew install zsh-autosuggestions` (0.7.1). Report the version.
+   2. **npm**: not an option, there is no package.
+   3. **git clone** (official oh-my-zsh method, last resort, for when apt/brew lack it or you need the newest version):
+      ```sh
+      git clone https://github.com/zsh-users/zsh-autosuggestions \
+        "${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}/plugins/zsh-autosuggestions"
+      ```
+4. **`.zshrc`.** From the repo root run `./install.sh --dry-run`, show the output to the user, then `./install.sh`. It backs up any existing `~/.zshrc` to `~/.setup-backup/<timestamp>/`.
+5. **Login shell.** Show the user `chsh -s "$(command -v zsh)"` and run it only after they confirm (it asks for their password).
 
 ## Verification
 
 ```sh
 zsh --version
 test -d ~/.oh-my-zsh && echo ok
-zsh -i -c 'echo $ZSH_THEME; echo ${#plugins[@]}'   # expect: robbyrussell, 0
+zsh -i -c 'echo $ZSH_THEME; echo ${#plugins[@]}; whence -w _zsh_autosuggest_start'
+# expect: robbyrussell, 0, "_zsh_autosuggest_start: function"
 ```
 
 Open a new terminal and check that the prompt is the oh-my-zsh `robbyrussell` prompt.
@@ -41,4 +50,5 @@ Open a new terminal and check that the prompt is the oh-my-zsh `robbyrussell` pr
 ## Notes
 
 - Machine-specific settings (extra `PATH`, nvm, work variables) go in `~/.zshrc.local`, which `.zshrc` sources and git ignores.
-- Plugins are intentionally empty for now. To add one, edit `plugins=()` in `config/zsh/.zshrc` and install any external plugin first.
+- `plugins=()` is intentionally empty. `zsh-autosuggestions` is not listed there: it is sourced by a small block after oh-my-zsh, so it works whether it was installed by apt, brew or git clone.
+- To add another plugin, install it first, then use the `add-to-setup` flow.

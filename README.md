@@ -45,7 +45,7 @@ Without an agent (servers, no login), the scripts work on their own:
 
 | Module | Repo | Machine |
 |---|---|---|
-| zsh + oh-my-zsh (no plugins) | `config/zsh/.zshrc` | `~/.zshrc` |
+| zsh + oh-my-zsh + zsh-autosuggestions | `config/zsh/.zshrc` | `~/.zshrc` |
 | opencode | `config/opencode/cli.json` | `~/.config/opencode/cli.json` |
 | herdr | `config/herdr/config.toml` | `~/.config/herdr/config.toml` |
 | agent skills (15) | `skills/` | `~/.agents/skills/` |

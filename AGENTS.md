@@ -35,7 +35,7 @@ Files are **copied**, never symlinked.
 
 | Playbook | Use it to |
 |---|---|
-| `playbooks/zsh-oh-my-zsh.md` | Install zsh and oh-my-zsh (no plugins). |
+| `playbooks/zsh-oh-my-zsh.md` | Install zsh, oh-my-zsh and zsh-autosuggestions. |
 | `playbooks/opencode.md` | Install, verify and version-check opencode. |
 | `playbooks/herdr.md` | Install and verify herdr. |
 | `playbooks/_template.md` | Copy this when adding a new tool playbook. |
