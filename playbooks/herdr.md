@@ -2,7 +2,7 @@
 
 ## Goal
 
-herdr (terminal workspace manager for AI coding agents) is installed, on `PATH`, and configured with `config/herdr/config.toml` (theme `vesper`, system notifications, onboarding off).
+herdr (terminal workspace manager for AI coding agents) is installed, on `PATH`, and configured with `config/herdr/config.toml` (theme `orng`: vesper base with orng colors, system notifications, onboarding off).
 
 ## Preconditions
 

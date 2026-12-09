@@ -2,7 +2,7 @@
 
 ## Goal
 
-opencode **2.x** is installed, on `PATH`, and configured with `config/opencode/cli.json` (theme `vesper`).
+opencode **2.x** is installed, on `PATH`, and configured with `config/opencode/cli.json` (built-in theme `orng`).
 
 ## Preconditions
 

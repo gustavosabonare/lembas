@@ -4,6 +4,7 @@
 # install.sh copies repo -> machine; update.sh copies machine -> repo.
 
 config/zsh/.zshrc               ~/.zshrc
+config/zsh/orng.zsh-theme       ~/.oh-my-zsh/custom/themes/orng.zsh-theme
 config/opencode/cli.json        ~/.config/opencode/cli.json
 config/herdr/config.toml        ~/.config/herdr/config.toml
 

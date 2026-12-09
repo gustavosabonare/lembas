@@ -6,3 +6,12 @@ delivery = "system"
 [theme]
 name = "vesper"
 auto_switch = false
+
+# herdr has no built-in "orng" theme: vesper (dark) as base, overridden with the
+# opencode "orng" palette.
+[theme.custom]
+accent = "#EC5B2B"
+sidebar_bg = "#141414"
+active_row_bg = "#1e1e1e"
+selection_bg = "#282828"
+red = "#e06c75"

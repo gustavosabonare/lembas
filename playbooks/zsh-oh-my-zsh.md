@@ -36,10 +36,10 @@ zsh is installed and set as the login shell, oh-my-zsh is installed in `~/.oh-my
 zsh --version
 test -d ~/.oh-my-zsh && echo ok
 zsh -i -c 'echo $ZSH_THEME; echo ${#plugins[@]}; whence -w _zsh_autosuggest_start'
-# expect: robbyrussell, 0, "_zsh_autosuggest_start: function"
+# expect: orng, 0, "_zsh_autosuggest_start: function"
 ```
 
-Open a new terminal and check that the prompt is the oh-my-zsh `robbyrussell` prompt.
+Open a new terminal and check that the prompt is the custom `orng` oh-my-zsh prompt (orange arrow, directory and git branch).
 
 ## Rollback
 

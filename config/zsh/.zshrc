@@ -17,7 +17,7 @@ export PATH
 
 # oh-my-zsh
 export ZSH="$HOME/.oh-my-zsh"
-ZSH_THEME="robbyrussell"
+ZSH_THEME="orng"   # custom theme, installed from config/zsh/orng.zsh-theme
 plugins=()
 [ -r "$ZSH/oh-my-zsh.sh" ] && source "$ZSH/oh-my-zsh.sh"
 
