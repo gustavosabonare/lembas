@@ -36,13 +36,14 @@ Files are **copied**, never symlinked.
 | Playbook | Use it to |
 |---|---|
 | `playbooks/zsh-oh-my-zsh.md` | Install zsh, oh-my-zsh and zsh-autosuggestions. |
+| `playbooks/node-nvm.md` | Install nvm, the Node LTS and pnpm. Run it before opencode. |
 | `playbooks/opencode.md` | Install, verify and version-check opencode. |
 | `playbooks/herdr.md` | Install and verify herdr. |
 | `playbooks/_template.md` | Copy this when adding a new tool playbook. |
 
 ## Rules (apply to every flow and playbook)
 
-1. **Install order: apt/brew -> npm -> curl.** Use the first method that works and gives the right version. Report the method and resulting version.
+1. **Install order: apt/brew -> npm -> curl.** Use the first method that works and gives the right version. A playbook may document an exception with its reason (for example nvm, whose Homebrew formula is unsupported). Report the method and resulting version.
 2. **Back up before changing.** Use the scripts (they back up) or copy the file to `~/.setup-backup/<timestamp>/` yourself before touching anything outside the repo.
 3. **Show the plan, then wait for confirmation** before any destructive or hard-to-reverse action: overwriting files, `chsh`, `sudo`, removing packages, piping a remote script to a shell. For files, the plan is `./install.sh --dry-run` or `./update.sh --plan`.
 4. **Git**: you may create local commits after the user approved the change. **Never `git push`** (or anything else that leaves the machine) unless the user explicitly asks for it. Never rewrite history or force anything.

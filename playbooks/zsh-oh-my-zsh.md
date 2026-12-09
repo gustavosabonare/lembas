@@ -49,6 +49,6 @@ Open a new terminal and check that the prompt is the oh-my-zsh `robbyrussell` pr
 
 ## Notes
 
-- Machine-specific settings (extra `PATH`, nvm, work variables) go in `~/.zshrc.local`, which `.zshrc` sources and git ignores.
+- Machine-specific settings (extra `PATH`, work variables) go in `~/.zshrc.local`, which `.zshrc` sources and git ignores.
 - `plugins=()` is intentionally empty. `zsh-autosuggestions` is not listed there: it is sourced by a small block after oh-my-zsh, so it works whether it was installed by apt, brew or git clone.
 - To add another plugin, install it first, then use the `add-to-setup` flow.

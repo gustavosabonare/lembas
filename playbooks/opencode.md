@@ -7,6 +7,7 @@ opencode **2.x** is installed, on `PATH`, and configured with `config/opencode/c
 ## Preconditions
 
 - `git` and `curl` are installed.
+- If the npm method is wanted, run `playbooks/node-nvm.md` first (it provides `npm`).
 - Know the target version: the npm package `@opencode/cli` is the reference (`npm view @opencode/cli version`, currently 2.5.0). Do **not** use the npm package `opencode-ai`: that is the 1.x line.
 
 ## Steps
