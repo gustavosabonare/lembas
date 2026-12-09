@@ -49,6 +49,7 @@ herdr plugin uninstall herdr-web-browser
   printf '#!/bin/sh\nexec "$(dirname "$0")/chrome.real" --no-sandbox "$@"\n' > chrome && chmod +x chrome
   ```
   Test with `herdr-web-browser open https://www.google.com` and `herdr-web-browser text`.
+- **Black pane with `--show`**: the live view needs a terminal with Kitty graphics (or herdr desktop). Windows Terminal and similar show a black pane. Use `herdr-web-browser mode headed` instead: Chrome opens as its own window (WSLg on WSL, `DISPLAY` must be set), outside the herdr pane. Agents keep working through `text`, `snapshot` and `screenshot`. `mode headless` goes back.
 - Docs: https://github.com/MattJColes/herdr-web-browser
 - Update: `herdr plugin update herdr-web-browser`, then `herdr-web-browser install-agents` and `install-browser`.
 - Logins are manual and private: the browser has its own profile, and every agent that uses it can act on the sites you sign in to. Never import logins on the user's behalf; `import-logins` is the user's choice.
