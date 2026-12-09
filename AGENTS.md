@@ -39,6 +39,7 @@ Files are **copied**, never symlinked.
 | `playbooks/node-nvm.md` | Install nvm, the Node LTS and pnpm. Run it before opencode. |
 | `playbooks/opencode.md` | Install, verify and version-check opencode. |
 | `playbooks/herdr.md` | Install and verify herdr. |
+| `playbooks/herdr-web-browser.md` | Install the herdr-web-browser plugin (browser previews for agents). Run it after herdr. |
 | `playbooks/_template.md` | Copy this when adding a new tool playbook. |
 
 ## Rules (apply to every flow and playbook)

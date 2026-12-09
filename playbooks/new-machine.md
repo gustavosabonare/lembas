@@ -13,13 +13,14 @@ This machine has the whole setup from the repo: files from `manifest` applied, e
 
 1. **Inspect the machine.** Report OS, which of `git curl brew npm node zsh herdr opencode` exist and their versions. Do not change anything yet.
 2. **Preview the files.** Run `./install.sh --dry-run` and show the output. If it reports backups, say which files will be replaced.
-3. **Present the plan** to the user: files to be written, tools to install (zsh, oh-my-zsh, zsh-autosuggestions, nvm + Node + pnpm, opencode, herdr), and the method for each (apt/brew -> npm -> curl). Wait for confirmation.
+3. **Present the plan** to the user: files to be written, tools to install (zsh, oh-my-zsh, zsh-autosuggestions, nvm + Node + pnpm, opencode, herdr, herdr-web-browser), and the method for each (apt/brew -> npm -> curl). Wait for confirmation.
 4. **Apply files:** `./install.sh`.
 5. **Run each tool playbook**, in this order, following its own steps and confirmations:
    1. `playbooks/zsh-oh-my-zsh.md`
    2. `playbooks/node-nvm.md`
    3. `playbooks/opencode.md`
    4. `playbooks/herdr.md`
+   5. `playbooks/herdr-web-browser.md`
 6. **Verify** with each playbook's verification step.
 7. **Report**: a table of tool, method used, version, and result. Then list the manual steps left: log in to opencode, `gh auth login`, SSH keys, and anything in `~/.zshrc.local` the user wants for this machine.
 
