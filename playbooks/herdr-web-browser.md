@@ -42,6 +42,13 @@ herdr plugin uninstall herdr-web-browser
 
 ## Notes
 
+- **Running as root** (for example WSL as root): Chrome refuses to start without `--no-sandbox` (`chrome.log` says "Running as root without --no-sandbox"), and the plugin has no option for it. Prefer a non-root user. Otherwise, with the user's confirmation, wrap the binary (this lowers browser isolation, and `install-browser` undoes it, so redo it after each run):
+  ```sh
+  cd ~/.local/state/herdr/plugins/herdr-web-browser/chrome-for-testing/chrome-linux64
+  mv chrome chrome.real
+  printf '#!/bin/sh\nexec "$(dirname "$0")/chrome.real" --no-sandbox "$@"\n' > chrome && chmod +x chrome
+  ```
+  Test with `herdr-web-browser open https://www.google.com` and `herdr-web-browser text`.
 - Docs: https://github.com/MattJColes/herdr-web-browser
 - Update: `herdr plugin update herdr-web-browser`, then `herdr-web-browser install-agents` and `install-browser`.
 - Logins are manual and private: the browser has its own profile, and every agent that uses it can act on the sites you sign in to. Never import logins on the user's behalf; `import-logins` is the user's choice.
