@@ -19,11 +19,16 @@ Skip the install if `herdr --version` already works.
 
 Then apply the config from the repo root: `./install.sh --dry-run`, show the output, then `./install.sh`.
 
+Then install the OpenCode integration (needs opencode installed, `playbooks/opencode.md`): `herdr integration install opencode`. It reports OpenCode's state to herdr and lets herdr resume the same OpenCode conversation after a server restart (`[session] resume_agents_on_restore`, on by default). It is idempotent.
+
+It writes generated files into `~/.config/opencode/` (`plugins/herdr-agent-state.js`, `herdr-tui-session.js`, `herdr-opencode/tui.js`, `tui.jsonc`), which are not tracked, and registers `"plugins": ["./herdr-opencode"]` in `cli.json`, which is tracked: the repo copy already contains that line, so `install.sh` keeps it. Restart any running OpenCode TUI afterwards.
+
 ## Verification
 
 ```sh
 herdr --version     # reference: 0.9.5
 cat ~/.config/herdr/config.toml
+herdr integration status | grep opencode   # opencode: current (v13 or newer)
 ```
 
 Report which method was used and the version.
@@ -33,6 +38,7 @@ Report which method was used and the version.
 - brew: `brew uninstall herdr`
 - curl: `rm ~/.local/bin/herdr`
 - Config: restore from `~/.setup-backup/<timestamp>/`.
+- OpenCode integration: `herdr integration uninstall opencode` (removes its files and the `cli.json` entry; then remove the line from `config/opencode/cli.json` too, or `install.sh` will add it back).
 
 ## Notes
 

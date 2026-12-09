@@ -48,7 +48,7 @@ Snapshots stay in `~/.local/state/herdr/plugins/ntindle.herdr-resurrect/`; delet
 ## Notes
 
 - **Use after a restart**: start herdr, then run the `Resurrect: restore last snapshot` action. It only fills panes that are idle shells, so running it twice is safe. Preview first with `Resurrect: preview restore (dry run)`.
-- **Agent conversations**: the plugin resumes Claude, Codex, Gemini, Copilot and Cursor sessions. It relaunches OpenCode fresh; resuming the OpenCode conversation is the job of herdr's own integration (`herdr integration install opencode`, with `[session] resume_agents_on_restore`).
+- **Agent conversations**: the plugin resumes Claude, Codex, Gemini, Copilot and Cursor sessions. It relaunches OpenCode fresh; resuming the OpenCode conversation is the job of herdr's own integration, installed by `playbooks/herdr.md` (`[session] resume_agents_on_restore`, on by default). Do not set it to `false`.
 - **Updating**: review the new code first, then reinstall with the new `--ref` and update the commit here.
 - **Not tracked in the repo**: `~/.config/herdr/plugins.json` (absolute, machine-specific paths), the plugin's config dir (defaults are seeded) and the snapshots (they hold command lines and paths from this machine).
 - Docs: https://github.com/ntindle/herdr-resurrect
