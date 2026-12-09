@@ -27,6 +27,7 @@ Do nothing on your own initiative. Never check for drift, update or install unle
 | `config/` | Files copied by the manifest, grouped by tool. |
 | `skills/` | Agent skills, copied to `~/.agents/skills/`. Own and third-party skills are both kept as files; origins of third-party ones are in `config/agents/skill-lock.json`. |
 | `playbooks/` | Step-by-step instructions for you. |
+| `docs/adr/` | Architecture decision records: why things are done a non-obvious way. |
 | `lib/common.sh` | Shared shell helpers. |
 
 Files are **copied**, never symlinked.

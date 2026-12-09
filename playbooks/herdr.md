@@ -25,6 +25,8 @@ It writes generated files into `~/.config/opencode/` (`plugins/herdr-agent-state
 
 The repo adds its own OpenCode TUI plugin, `config/opencode/herdr-context/` (registered as `"./herdr-context"` in `cli.json`). It reports the session's context usage (for example `96K/1M 10%`) to herdr as the pane metadata token `context`, and `config/herdr/config.toml` shows it as `$context` on the Agents sidebar row. It reads the experimental OpenCode endpoint `GET /api/experimental/session/:id/context/usage`; if an OpenCode update changes that endpoint, the token stops updating and nothing else breaks. It is a TUI plugin, not a server plugin, because the OpenCode server is shared by every pane and only the TUI knows its `HERDR_PANE_ID`.
 
+The same plugin reports the open session's subagents (all descendant sessions, including earlier turns) as tokens `sub1` .. `sub6` and `sub_more`. `config/herdr/config.toml` sets `[ui.sidebar.agents.rows_by_agent]` for `opencode` (the usual rows plus one row per token), so they show as a tree under the OpenCode agent: `◐` working, `!` blocked on a permission or question, `✓` done, `✗` failed. At most 6 rows plus `+N more`; blocked ones are never hidden. The tokens are cleared when the TUI leaves the session or closes. Rows are not clickable per subagent, and subagents are not herdr agents. Why it works this way: `docs/adr/0001-opencode-subagents-in-herdr-sidebar.md`.
+
 ## Verification
 
 ```sh
@@ -32,6 +34,7 @@ herdr --version     # reference: 0.9.5
 cat ~/.config/herdr/config.toml
 herdr integration status | grep opencode   # opencode: current (v13 or newer)
 herdr agent list   # once an OpenCode session has replied, its agent shows a "context" token
+herdr agent get <target>   # while a subagent runs, the opencode agent shows sub1.. tokens
 ```
 
 Report which method was used and the version.

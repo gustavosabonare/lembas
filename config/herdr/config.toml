@@ -5,11 +5,26 @@ delivery = "system"
 
 # Agents sidebar: default rows plus "$context", the OpenCode context usage
 # reported by config/opencode/herdr-context/tui.js (e.g. "96K/1M 10%").
+# OpenCode also gets "$sub1".."$sub6" (one subagent each, colored by state
+# icon) and "$sub_more" ("+N more"); unreported rows disappear.
 [ui.sidebar.agents]
 row_gap = 0
 rows = [
   ["state_icon", "machine", "workspace", "tab"],
   ["agent", "$context"],
+]
+
+[ui.sidebar.agents.rows_by_agent]
+opencode = [
+  ["state_icon", "machine", "workspace", "tab"],
+  ["agent", "$context"],
+  [{ token = "$sub1", rules = [{ contains = "─ !", fg = "#e06c75", bold = true }, { contains = "─ ◐", fg = "#e5c07b" }, { contains = "─ ✓", dim = true }, { contains = "─ ✗", fg = "#e06c75", dim = true }] }],
+  [{ token = "$sub2", rules = [{ contains = "─ !", fg = "#e06c75", bold = true }, { contains = "─ ◐", fg = "#e5c07b" }, { contains = "─ ✓", dim = true }, { contains = "─ ✗", fg = "#e06c75", dim = true }] }],
+  [{ token = "$sub3", rules = [{ contains = "─ !", fg = "#e06c75", bold = true }, { contains = "─ ◐", fg = "#e5c07b" }, { contains = "─ ✓", dim = true }, { contains = "─ ✗", fg = "#e06c75", dim = true }] }],
+  [{ token = "$sub4", rules = [{ contains = "─ !", fg = "#e06c75", bold = true }, { contains = "─ ◐", fg = "#e5c07b" }, { contains = "─ ✓", dim = true }, { contains = "─ ✗", fg = "#e06c75", dim = true }] }],
+  [{ token = "$sub5", rules = [{ contains = "─ !", fg = "#e06c75", bold = true }, { contains = "─ ◐", fg = "#e5c07b" }, { contains = "─ ✓", dim = true }, { contains = "─ ✗", fg = "#e06c75", dim = true }] }],
+  [{ token = "$sub6", rules = [{ contains = "─ !", fg = "#e06c75", bold = true }, { contains = "─ ◐", fg = "#e5c07b" }, { contains = "─ ✓", dim = true }, { contains = "─ ✗", fg = "#e06c75", dim = true }] }],
+  [{ token = "$sub_more", dim = true, rules = [{ contains = "!", fg = "#e06c75", bold = true, dim = false }] }],
 ]
 
 [theme]
