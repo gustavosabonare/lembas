@@ -34,5 +34,21 @@ for _zas in \
 done
 unset _zas
 
-# Local overrides
+# Local overrides (set PROJ_DIR here when the projects folder is not ~/Projetos)
 [ -f "$HOME/.zshrc.local" ] && source "$HOME/.zshrc.local"
+
+# proj <name>: cd into <projects dir>/<name>; plain `proj` goes to the projects dir.
+# The projects dir is $PROJ_DIR (machine-specific, set in ~/.zshrc.local), default ~/Projetos.
+proj() {
+  local base="${PROJ_DIR:-$HOME/Projetos}"
+  if [ -z "$1" ]; then
+    cd "$base"
+  else
+    cd "$base/$1"
+  fi
+}
+_proj() {
+  local base="${PROJ_DIR:-$HOME/Projetos}"
+  _files -W "$base" -/
+}
+(( $+functions[compdef] )) && compdef _proj proj

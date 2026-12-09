@@ -45,13 +45,13 @@ Without an agent (servers, no login), the scripts work on their own:
 
 | Module | Repo | Machine |
 |---|---|---|
-| zsh + oh-my-zsh + zsh-autosuggestions | `config/zsh/.zshrc` | `~/.zshrc` |
+| zsh + oh-my-zsh + zsh-autosuggestions + `proj` alias | `config/zsh/.zshrc` | `~/.zshrc` |
 | opencode | `config/opencode/cli.json` | `~/.config/opencode/cli.json` |
 | herdr | `config/herdr/config.toml` | `~/.config/herdr/config.toml` |
 | agent skills (15) | `skills/` | `~/.agents/skills/` |
 | skill origins (third-party) | `config/agents/skill-lock.json` | `~/.agents/.skill-lock.json` |
 
-Machine-specific shell settings go in `~/.zshrc.local` (not versioned).
+Machine-specific shell settings go in `~/.zshrc.local` (not versioned). `proj <name>` jumps to `$PROJ_DIR/<name>` (default `~/Projetos`, with tab completion); set `PROJ_DIR` there, for example `export PROJ_DIR=/mnt/e/Projetos`.
 
 ## Secrets
 
