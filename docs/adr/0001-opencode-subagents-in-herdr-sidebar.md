@@ -1,6 +1,6 @@
 # OpenCode subagents as metadata tokens in the herdr Agents sidebar
 
-OpenCode subagents are shown in herdr's Agents sidebar as pane metadata tokens (`sub1` .. `sub6`, `sub_more`) rendered as extra rows of the parent `opencode` agent via `rows_by_agent`, and the tokens are emitted by the repo's existing TUI plugin `config/opencode/herdr-context/`. herdr TUI plugins cannot draw sidebar UI, so configurable token rows are the only way to nest them; and the OpenCode V2 server is shared by every pane, so only the TUI knows its `HERDR_PANE_ID` and can report to the right pane.
+OpenCode subagents are shown in herdr's Agents sidebar as pane metadata tokens (`sub1` .. `sub6` and `sub1_title` .. `sub6_title`, two rows per subagent, plus `sub_more`) rendered as extra rows of the parent `opencode` agent via `rows_by_agent`, and the tokens are emitted by the repo's existing TUI plugin `config/opencode/herdr-context/`. herdr TUI plugins cannot draw sidebar UI, so configurable token rows are the only way to nest them; and the OpenCode V2 server is shared by every pane, so only the TUI knows its `HERDR_PANE_ID` and can report to the right pane. Each subagent takes two rows because the narrow sidebar truncates a single long row, which cut off the title.
 
 ## Considered Options
 

@@ -5,8 +5,12 @@
 //   the experimental endpoint GET /api/experimental/session/:id/context/usage
 //   (window.measured / window.limit).
 // - `sub1` .. `sub6`: the session's subagents (all descendant sessions, any
-//   depth), one per token, in creation order, depth-first:
-//   "<tree>─ <icon> <agent> · <title>", at most 80 characters.
+//   depth), in creation order, depth-first, two tokens (two sidebar rows) each:
+//   `subN` = "<tree>─ <icon> <agent> · <time> · <tokens>" and
+//   `subN_title` = "<tree continuation>  <title>", each at most 80 characters.
+//   <time> is the latest execution's duration (live while running, refreshed
+//   every 5 s); <tokens> is input + output + reasoning. Either is omitted when
+//   unknown.
 //   Icons: ◐ working, ! blocked (pending permission or form), ✓ done, ✗ failed
 //   or interrupted. The icon always follows "─ " so sidebar rules can match on
 //   `contains "─ ◐"` etc. <tree> holds box-drawing connectors (├ └ │); a leading
@@ -26,7 +30,10 @@ const SOURCE = "user:opencode-context";
 const AGENT = "opencode";
 const CONTEXT_TOKEN = "context";
 const SUB_SLOTS = 6;
-const SUB_KEYS = [...Array.from({ length: SUB_SLOTS }, (_, i) => `sub${i + 1}`), "sub_more"];
+const SUB_KEYS = [
+  ...Array.from({ length: SUB_SLOTS }, (_, i) => [`sub${i + 1}`, `sub${i + 1}_title`]).flat(),
+  "sub_more",
+];
 const ALL_KEYS = [CONTEXT_TOKEN, ...SUB_KEYS];
 const MAX_VALUE = 80;
 const ICONS = { working: "◐", blocked: "!", done: "✓", failed: "✗" };
@@ -124,6 +131,33 @@ function millis(time) {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+// "45s", "3m12s", "1h05m".
+function duration(ms) {
+  if (typeof ms !== "number" || !Number.isFinite(ms) || ms < 0) return undefined;
+  const s = Math.floor(ms / 1000);
+  if (s < 60) return `${s}s`;
+  if (s < 3600) return `${Math.floor(s / 60)}m${String(s % 60).padStart(2, "0")}s`;
+  return `${Math.floor(s / 3600)}h${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}m`;
+}
+
+// Latest execution: running/blocked count up from time.busy; finished ones use
+// time.idle - time.busy. While running, time.idle still holds the previous end.
+function elapsedOf(session, state, now) {
+  const busy = millis(session?.time?.busy);
+  if (!busy) return undefined;
+  if (state === "working" || state === "blocked") return now - busy;
+  const idle = millis(session?.time?.idle);
+  return idle >= busy ? idle - busy : undefined;
+}
+
+// Tokens processed by the session: input + output + reasoning (cache reads excluded).
+function tokensOf(session) {
+  const t = session?.tokens;
+  if (!t) return undefined;
+  const total = [t.input, t.output, t.reasoning].reduce((sum, n) => sum + (Number.isFinite(n) ? n : 0), 0);
+  return total || undefined;
+}
+
 function clean(text) {
   return String(text ?? "").replace(/\s+/g, " ").trim();
 }
@@ -134,8 +168,9 @@ function cut(text, max) {
   return chars.length <= max ? text : `${chars.slice(0, Math.max(0, max - 1)).join("")}…`;
 }
 
-// Pure: turns the descendants of `rootID` into the sub1..sub6/sub_more token map.
-// nodes: [{ id, parentID, agent, title, created (ms), state: working|blocked|done|failed }]
+// Pure: turns the descendants of `rootID` into the subN/subN_title/sub_more token map.
+// nodes: [{ id, parentID, agent, title, created (ms), state: working|blocked|done|failed,
+//           elapsed?: ms, tokens?: number }]
 function subTokens(rootID, nodes) {
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const parentOf = (node) => (node.parentID && byId.has(node.parentID) ? node.parentID : rootID);
@@ -198,15 +233,20 @@ function subTokens(rootID, nodes) {
   };
 
   const tokens = Object.fromEntries(SUB_KEYS.map((key) => [key, null]));
+  // herdr trims leading whitespace: keep indentation with a braille blank.
+  const keepIndent = (value) => (/^\s/.test(value) ? `⠀${value.slice(1)}` : value);
   visible.forEach((node, index) => {
-    const head = `${prefix(node.id)}${isLast(node.id) ? "└" : "├"}─ ${ICONS[node.state] ?? ICONS.working} ${
-      clean(node.agent) || "subagent"
-    } · `;
-    const budget = MAX_VALUE - Array.from(head).length;
-    const title = clean(node.title) || node.id;
-    let value = budget >= 2 ? head + cut(title, budget) : cut(head + title, MAX_VALUE);
-    if (/^\s/.test(value)) value = `⠀${value.slice(1)}`;
-    tokens[`sub${index + 1}`] = value;
+    const meta = [duration(node.elapsed), node.tokens > 0 ? compact(node.tokens) : undefined].filter(Boolean);
+    // Line 1: connector, icon, agent, time, tokens.
+    const head = `${prefix(node.id)}${isLast(node.id) ? "└" : "├"}─ ${ICONS[node.state] ?? ICONS.working} `;
+    tokens[`sub${index + 1}`] = keepIndent(cut(head + [clean(node.agent) || "subagent", ...meta].join(" · "), MAX_VALUE));
+    // Line 2: the title, under the node, keeping the vertical lines of its
+    // later siblings and of its own visible children.
+    // Columns: sibling line under "├", child line above the children's
+    // connectors, text under the agent name.
+    const children = visibleChildren.get(node.id)?.length ? "│" : " ";
+    const indent = `${prefix(node.id)}${isLast(node.id) ? " " : "│"} ${children}  `;
+    tokens[`sub${index + 1}_title`] = keepIndent(cut(indent + (clean(node.title) || node.id), MAX_VALUE));
   });
   if (hidden.size) {
     const blocked = [...hidden].some((id) => byId.get(id).state === "blocked");
@@ -324,15 +364,19 @@ function setup(api) {
     for (const id of tracked.keys()) if (root(id) === rootID) ids.add(id);
     ids.delete(rootID);
     const blocked = blockedIn(ids);
+    const now = Date.now();
     const nodes = [...ids].map((id) => {
       const session = info(id);
+      const state = stateOf(id, session, blocked);
       return {
         id,
         parentID: session?.parentID,
         agent: session?.agent,
         title: session?.title,
         created: millis(session?.time?.created),
-        state: stateOf(id, session, blocked),
+        state,
+        elapsed: elapsedOf(session, state, now),
+        tokens: tokensOf(session),
       };
     });
     update(subTokens(rootID, nodes));
