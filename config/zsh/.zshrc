@@ -1,0 +1,25 @@
+# Managed by the setup repo (manifest: config/zsh/.zshrc -> ~/.zshrc).
+# Machine-specific settings go in ~/.zshrc.local, which is never versioned.
+
+# Homebrew (macOS and Linuxbrew), if present
+for brew_bin in /opt/homebrew/bin/brew /home/linuxbrew/.linuxbrew/bin/brew /usr/local/bin/brew; do
+  if [ -x "$brew_bin" ]; then
+    eval "$("$brew_bin" shellenv)"
+    break
+  fi
+done
+unset brew_bin
+
+# PATH (no duplicates)
+typeset -U path PATH
+path=("$HOME/.local/bin" "$HOME/.opencode/bin" $path)
+export PATH
+
+# oh-my-zsh
+export ZSH="$HOME/.oh-my-zsh"
+ZSH_THEME="robbyrussell"
+plugins=()
+[ -r "$ZSH/oh-my-zsh.sh" ] && source "$ZSH/oh-my-zsh.sh"
+
+# Local overrides
+[ -f "$HOME/.zshrc.local" ] && source "$HOME/.zshrc.local"

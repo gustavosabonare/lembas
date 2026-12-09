@@ -6,3 +6,6 @@ id_*
 service.json
 *.sock
 *.log
+.zshrc.local
+.setup-backup/
+.DS_Store

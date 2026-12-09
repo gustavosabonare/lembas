@@ -1,0 +1,7 @@
+# One entry per line: <path in this repo>  <path on the machine>
+# Files only. "~" means $HOME. Lines starting with # are ignored.
+# install.sh copies repo -> machine; update.sh copies machine -> repo.
+
+config/zsh/.zshrc               ~/.zshrc
+config/opencode/cli.json        ~/.config/opencode/cli.json
+config/herdr/config.toml        ~/.config/herdr/config.toml
