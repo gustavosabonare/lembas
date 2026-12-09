@@ -15,7 +15,7 @@ The repo is the source of truth. Files are copied (not symlinked) between the re
    ```sh
    cd ~/tool-box && ./bootstrap.sh
    ```
-4. Open the repo with an agent (`opencode`) and ask it to run the playbooks listed in `AGENTS.md`: zsh + oh-my-zsh, Node (nvm), herdr (and its web-browser plugin), and the opencode version check.
+4. Open the repo with an agent (`opencode`) and ask it to run the playbooks listed in `AGENTS.md`: zsh + oh-my-zsh, Node (nvm), herdr, and the opencode version check.
 5. Log in by hand where needed (credentials are never stored here): opencode (start it and follow the login flow), `gh auth login`, SSH keys.
 
 macOS needs Homebrew first (https://brew.sh). On Linux, `bootstrap.sh` uses `apt`.
