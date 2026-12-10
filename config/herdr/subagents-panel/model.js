@@ -370,21 +370,20 @@ function renderBody(state, rows, width_, now, selected, G, offset, shownId, usag
     const chip = timeChip(formatDuration(runTime(s, live, now)), T);
     const tok = compactNumber(totalTokens(s.tokens));
     const glyph = G[status];
-    const name = s.agent || '?';
     const budget = cw - CARD_TOP_FIXED - MIN_FILL - width(glyph);
     const tokenMeta = ' ' + tok;
-    const withTok = budget - width(name) >= chip.width + width(tokenMeta);
+    const withTok = budget >= chip.width + width(tokenMeta);
     const rightWidth = (withTok ? width(tokenMeta) : 0) + chip.width;
-    const agent = truncate(name, Math.max(1, budget - rightWidth));
-    const fill = '─'.repeat(Math.max(MIN_FILL, cw - CARD_TOP_FIXED - width(glyph) - width(agent) - rightWidth) + width(FILL_GAP));
+    const fill = '─'.repeat(Math.max(MIN_FILL, cw - CARD_TOP_FIXED - width(glyph) - rightWidth) + width(FILL_GAP));
     push([
-      edge(TOP_LEFT_CAP), seg(glyph + GLYPH_GAP, STATUS_COLOR[status], bg), seg(agent, sel ? T.accent2 : T.text, bg, true),
+      edge(TOP_LEFT_CAP), seg(glyph + GLYPH_GAP, STATUS_COLOR[status], bg),
       edge(FILL_GAP + fill),
       ...(withTok ? [seg(tokenMeta, T.muted, bg)] : []),
       ...chip.segs, edge(CARD_TOP_RIGHT_CAP),
     ]);
 
     const body = (segs) => push([edge(BODY_LEFT), ...segs, seg(' '.repeat(Math.max(0, inner - segsWidth(segs))), null, bg), edge(BODY_RIGHT)]);
+    body([seg(truncate(s.agent || '?', inner), sel ? T.accent2 : T.text, bg, true)]);
     let title = wrap(s.title || s.id, inner);
     if (title.length > 2) title = [title[0], truncate(title.slice(1).join(' '), inner)];
     for (const t of title) body([seg(t, dimmed && !sel ? T.muted : T.text, bg, sel)]);
@@ -425,17 +424,16 @@ function renderGroupCard(g, width_, now, selected, G, offset, usages) {
     lines.push(belongsToRow(line) ? cardLine(line.row, segs) : chromeLine(segs));
   };
 
-  const name = g.agent || 'opencode';
   const budget = cw - GROUP_TOP_FIXED - MIN_FILL - width(glyph);
   const root = g.data && g.data.root;
   const elapsed = root ? runTime(root, isLive(st), now) : null;
   const chipCand = elapsed == null ? null : timeChip(formatDuration(elapsed), T);
-  const chip = chipCand && budget - width(name) >= chipCand.width ? chipCand : null;
+  const chip = chipCand && budget >= chipCand.width ? chipCand : null;
   const rightWidth = chip ? chip.width : 0;
-  const agent = truncate(name, Math.max(1, budget - rightWidth));
-  const fill = '─'.repeat(Math.max(MIN_FILL, cw - GROUP_TOP_FIXED - width(glyph) - width(agent) - rightWidth));
+  const fill = '─'.repeat(Math.max(MIN_FILL, cw - GROUP_TOP_FIXED - width(glyph) - rightWidth));
   lines.push(chromeLine([seg(CARD_MARGIN), edge(TOP_LEFT_CAP), seg(glyph + GLYPH_GAP, st === 'idle' ? T.muted : STATUS_COLOR[st]),
-    seg(agent, g.focused ? T.accent : T.text, null, true), edge(FILL_GAP + fill), ...(chip ? chip.segs : []), edge(GROUP_TOP_RIGHT_CAP)]));
+    edge(FILL_GAP + fill), ...(chip ? chip.segs : []), edge(GROUP_TOP_RIGHT_CAP)]));
+  wrapLine(chromeLine([seg(GROUP_TEXT_GAP), seg(truncate(g.agent || 'opencode', inner), g.focused ? T.accent : T.text, null, true)]));
   if (g.title) wrapLine(chromeLine([seg(GROUP_TEXT_GAP), seg(truncate(g.title, inner), T.muted)]));
   const rootBar = contextLine(usages && g.data && usages.get(g.data.rootId), inner);
   if (rootBar.length) wrapLine(chromeLine([seg(GROUP_TEXT_GAP), ...rootBar]));
