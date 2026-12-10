@@ -89,7 +89,9 @@ function interactive(tabId) {
     workspaces: [],
     focusedPane: null,
     hideInactive: true,
-    headerButton: null,
+    viewMode: 'tree',
+    expanded: new Set(),
+    headerButtons: null,
     selectedId: null,
     showCursor: false,
     scroll: 0,
@@ -204,9 +206,9 @@ function interactive(tabId) {
     });
     const label = groups.length > 1 ? groups.length + ' agents' : '';
     const header = M.renderHeader(loaded.length ? counts : null, label, W, G,
-      { hideInactive: S.hideInactive, hiddenCount: total - shown });
+      { hideInactive: S.hideInactive, hiddenCount: total - shown, viewMode: S.viewMode });
     const frame = header.lines.slice();
-    S.headerButton = header.button;
+    S.headerButtons = header.buttons;
     const footer = M.renderFooter(W, now < S.messageUntil ? S.message : '');
     S.bodyFirstRow = frame.length + 1;
     const bodyH = Math.max(0, H - frame.length - footer.length);
@@ -215,7 +217,7 @@ function interactive(tabId) {
       const rows = view();
       const sel = selectedIndex(rows);
       if (sel >= 0) S.selectedId = rows[sel].session.id;
-      S.bodyLines = M.renderGroups(blocks, W, now, S.showCursor ? sel : -1, G, usageMap());
+      S.bodyLines = M.renderGroups(blocks, W, now, S.showCursor ? sel : -1, G, usageMap(), S.viewMode, S.expanded);
       if (S.follow) S.scroll = M.scrollFor(S.bodyLines, sel, bodyH, S.scroll);
       S.scroll = M.scrollBy(S.bodyLines.length, bodyH, S.scroll, 0);
       for (const l of S.bodyLines.slice(S.scroll, S.scroll + bodyH)) frame.push(l.segs);
@@ -491,6 +493,23 @@ function interactive(tabId) {
     flash(S.hideInactive ? 'Inactive subagents hidden (h to show)' : 'Showing all subagents');
   }
 
+  function toggleViewMode() {
+    S.viewMode = S.viewMode === 'tree' ? 'cards' : 'tree';
+    S.follow = true;
+    flash(S.viewMode === 'tree' ? 'Tree view (t for cards)' : 'Card view (t for tree)');
+  }
+
+  function setExpanded(id, open) {
+    if (!id) return;
+    if (open) S.expanded.add(id);
+    else S.expanded.delete(id);
+    render();
+  }
+
+  function toggleExpanded(id) {
+    setExpanded(id, !S.expanded.has(id));
+  }
+
   function navRequest(socketPath, request) {
     return new Promise((resolve) => {
       const sock = net.connect(socketPath);
@@ -606,8 +625,12 @@ function interactive(tabId) {
   }
 
   function onClick(x, y) {
-    const b = S.headerButton;
-    if (b && y === b.line + 1 && x - 1 >= b.from && x - 1 < b.to) { toggleInactive(); return; }
+    const btns = S.headerButtons;
+    const hitButton = (r) => r && y === r.line + 1 && x - 1 >= r.from && x - 1 < r.to;
+    if (btns) {
+      if (hitButton(btns.view)) { toggleViewMode(); return; }
+      if (hitButton(btns.inactive)) { toggleInactive(); return; }
+    }
     if (y - S.bodyFirstRow >= S.bodyH) return;
     S.follow = false;
     const line = M.lineHit(S.bodyLines, S.scroll, S.bodyFirstRow, y);
@@ -615,13 +638,22 @@ function interactive(tabId) {
     const rows = view();
     if (M.belongsToRow(line)) {
       if (!rows[line.row]) return;
+      if (S.viewMode === 'tree' && line.marker && x - 1 >= line.marker.from && x - 1 < line.marker.to) {
+        toggleExpanded(rows[line.row].session.id);
+        return;
+      }
       S.selectedId = rows[line.row].session.id;
       S.showCursor = false;
       render();
       toggleInParent(rows[line.row]);
     } else if (line.card != null) {
       const g = [...S.groups.values()][line.card];
-      if (g) focusParent(g);
+      if (!g) return;
+      if (S.viewMode === 'tree' && line.marker && x - 1 >= line.marker.from && x - 1 < line.marker.to && g.data) {
+        toggleExpanded(g.data.rootId);
+        return;
+      }
+      focusParent(g);
     }
   }
 
@@ -640,12 +672,19 @@ function interactive(tabId) {
         continue;
       }
       if ((m = /^\x1b(\[|O)([AB])/.exec(s))) { step(m[2] === 'A' ? -1 : 1, false); s = s.slice(m[0].length); continue; }
+      if ((m = /^\x1b(\[|O)([CD])/.exec(s))) {
+        if (S.viewMode === 'tree') { const r = selected(); if (r) setExpanded(r.session.id, m[2] === 'C'); }
+        s = s.slice(m[0].length);
+        continue;
+      }
       if ((m = /^\x1b\[([56])~/.exec(s))) { step(m[1] === '5' ? -1 : 1, true); s = s.slice(m[0].length); continue; }
       if ((m = /^\x1b\[[0-9;]*[A-Za-z~]/.exec(s))) { s = s.slice(m[0].length); continue; }
       const ch = s[0];
       s = s.slice(1);
       if (ch === 'k') step(-1, false);
       else if (ch === 'j') step(1, false);
+      else if (ch === ' ') { if (S.viewMode === 'tree') { const r = selected(); if (r) toggleExpanded(r.session.id); } }
+      else if (ch === 't') toggleViewMode();
       else if (ch === '\r' || ch === '\n') { const r = selected(); if (r) toggleInParent(r); }
       else if (ch === 'p') { const r = selected(); if (r) openConversation(r); }
       else if (ch === 'h') toggleInactive();

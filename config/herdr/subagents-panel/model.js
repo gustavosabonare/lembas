@@ -30,6 +30,12 @@ function totalTokens(t) {
   return (t.input || 0) + (t.output || 0) + (t.reasoning || 0);
 }
 
+function contextUsed(usage) {
+  if (!usage) return 0;
+  const win = usage.window || {};
+  return win.measured > 0 ? win.measured : (usage.estimatedTotal || 0);
+}
+
 
 function sessionStatus(session, state) {
   if (state.blocked.has(session.id)) return 'blocked';
@@ -167,11 +173,12 @@ const THEME = {
 const GLYPHS = {
   nerd: {
     running: '●', blocked: '◆', done: '', failed: '', idle: '○', title: '', ask: '',
-    shown: '󰈈', hidden: '󰈉',
+    shown: '󰈈', hidden: '󰈉', treeView: '󰙅', cardsView: '󰕱',
     spin: ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'],
   },
   plain: {
     running: '●', blocked: '◆', done: '✓', failed: '✗', idle: '○', title: '▣', ask: '?', shown: '◉', hidden: '○',
+    treeView: '≡', cardsView: '▦',
     spin: ['◐', '◓', '◑', '◒'],
   },
 };
@@ -212,6 +219,12 @@ const BAR_CELL = '▬';
 const CONTEXT_CAP = 300000;
 const MIN_BAR_WITH_TOKENS = 6;
 const BAR_KEYS = ['defs', 'skills', 'mcp', 'context', 'unattributed'];
+const TREE_VBAR = '│  ';
+const TREE_GAP = '   ';
+const TREE_MID = '├─ ';
+const TREE_LAST = '└─ ';
+const TREE_OPEN = '▾';
+const TREE_CLOSED = '▸';
 
 function countStatuses(state, rows, into) {
   const counts = into || { running: 0, blocked: 0, done: 0, failed: 0 };
@@ -238,6 +251,14 @@ function toggleButton(G, hideInactive, hiddenCount, compact) {
   return [seg(' ' + icon, hideInactive ? T.accent2 : T.muted, T.selection), seg(label + ' ', hideInactive ? T.text : T.muted, T.selection)];
 }
 
+function viewButton(G, viewMode, compact) {
+  const T = THEME;
+  const tree = viewMode === 'tree';
+  const icon = tree ? G.treeView : G.cardsView;
+  const label = compact ? '' : tree ? ' tree' : ' cards';
+  return [seg(' ' + icon, tree ? T.accent2 : T.muted, T.selection), seg(label + ' ', tree ? T.text : T.muted, T.selection)];
+}
+
 function renderHeader(counts, label, width_, G, opts) {
   const T = THEME;
   opts = opts || {};
@@ -245,17 +266,20 @@ function renderHeader(counts, label, width_, G, opts) {
   const room = width_ - 1 - segsWidth(lead) - 1;
   const total = counts ? counts.running + counts.blocked + counts.done + counts.failed : 0;
   const hasButton = total > 0;
-  let title = null, button = null;
+  let title = null, buttons = null;
   const tries = hasButton ? [[false, true], [false, false], [true, false]] : [];
   for (const [compact, withLabel] of tries) {
+    const viewBtn = viewButton(G, opts.viewMode, compact);
     const btn = toggleButton(G, opts.hideInactive, opts.hiddenCount || 0, compact);
     const lbl = withLabel && label ? [seg(' '), seg(label, T.muted)] : [];
-    const right = btn.concat(lbl);
+    const right = viewBtn.concat(btn, lbl);
     if (segsWidth(right) > room) continue;
     const gap = width_ - 1 - segsWidth(lead) - segsWidth(right);
     const from = segsWidth(lead) + gap;
     title = lead.concat([seg(' '.repeat(gap))], right);
-    button = { line: 0, from, to: from + segsWidth(btn) };
+    const viewFrom = from, viewTo = viewFrom + segsWidth(viewBtn);
+    const toggleFrom = viewTo, toggleTo = toggleFrom + segsWidth(btn);
+    buttons = { view: { line: 0, from: viewFrom, to: viewTo }, inactive: { line: 0, from: toggleFrom, to: toggleTo } };
     break;
   }
   if (!title) {
@@ -280,7 +304,7 @@ function renderHeader(counts, label, width_, G, opts) {
     if (segsWidth(chips) > width_ - 1) chips = build(false);
   }
   const rule = [seg(' ' + '─'.repeat(Math.max(0, width_ - 2)), T.faint)];
-  return { lines: [title, chips, rule], button };
+  return { lines: [title, chips, rule], buttons };
 }
 
 function bucketTokens(usage) {
@@ -319,7 +343,7 @@ function contextBar(usage, width_) {
   const measured = win.measured || 0;
   const limit = win.limit || 0;
   const cap = limit > 0 ? Math.min(CONTEXT_CAP, limit) : CONTEXT_CAP;
-  const used = measured > 0 ? measured : (usage.estimatedTotal || 0);
+  const used = contextUsed(usage);
   const bucketSum = Object.values(b).reduce((a, n) => a + n, 0);
   const scale = used > 0 && bucketSum > used ? used / bucketSum : 1;
   const tokens = {
@@ -345,16 +369,35 @@ function contextBar(usage, width_) {
   return segs;
 }
 
-function contextLine(usage, width_) {
+function contextLine(usage, width_, withLimit) {
   if (!usage) return [];
-  const win = usage.window || {};
-  const used = win.measured > 0 ? win.measured : (usage.estimatedTotal || 0);
-  const label = compactNumber(used);
+  const used = contextUsed(usage);
+  const limit = (usage.window || {}).limit || 0;
+  const label = withLimit && limit > 0 ? compactNumber(used) + '/' + compactNumber(limit) : compactNumber(used);
   const barW = Math.floor(width_) - 1 - width(label);
   if (used > 0 && barW >= MIN_BAR_WITH_TOKENS) {
     return [...contextBar(usage, barW), seg(' '), seg(label, THEME.muted)];
   }
   return contextBar(usage, width_);
+}
+
+function subagentDetailSegs(state, s, status, live, dimmed, sel, usage, inner, now, G, bg, withLimit) {
+  const T = THEME;
+  const out = [];
+  const model = modelText(s.model);
+  if (model) out.push([seg(truncate(model, inner), T.muted, bg)]);
+  let title = wrap(s.title || s.id, inner);
+  if (title.length > 2) title = [title[0], truncate(title.slice(1).join(' '), inner)];
+  for (const t of title) out.push([seg(t, dimmed && !sel ? T.muted : T.text, bg, sel)]);
+  if (live) {
+    const blocked = status === 'blocked';
+    const lead = blocked ? G.ask : G.spin[Math.floor(now / SPIN_MS) % G.spin.length];
+    const act = blocked ? 'waiting for permission/answer' : (summarizeTool(state.activity.get(s.id)) || 'working…');
+    out.push([seg(lead + ' ', blocked ? T.yellow : T.accent2, bg), seg(truncate(act, inner - width(lead) - 1), blocked ? T.yellow : T.muted, bg)]);
+  }
+  const bar = contextLine(usage, inner, withLimit);
+  if (bar.length) out.push(bar.map((g) => seg(g.text, g.fg, bg, g.bold)));
+  return out;
 }
 
 function renderBody(state, rows, width_, now, selected, G, offset, shownId, usages) {
@@ -396,21 +439,82 @@ function renderBody(state, rows, width_, now, selected, G, offset, shownId, usag
     ]);
 
     const body = (segs) => push([edge(BODY_LEFT), ...segs, seg(' '.repeat(Math.max(0, inner - segsWidth(segs))), null, bg), edge(BODY_RIGHT)]);
-    const model = modelText(s.model);
-    if (model) body([seg(truncate(model, inner), T.muted, bg)]);
-    let title = wrap(s.title || s.id, inner);
-    if (title.length > 2) title = [title[0], truncate(title.slice(1).join(' '), inner)];
-    for (const t of title) body([seg(t, dimmed && !sel ? T.muted : T.text, bg, sel)]);
-
-    if (live) {
-      const blocked = status === 'blocked';
-      const lead = blocked ? G.ask : G.spin[Math.floor(now / SPIN_MS) % G.spin.length];
-      const act = blocked ? 'waiting for permission/answer' : (summarizeTool(state.activity.get(s.id)) || 'working…');
-      body([seg(lead + ' ', blocked ? T.yellow : T.accent2, bg), seg(truncate(act, inner - width(lead) - 1), blocked ? T.yellow : T.muted, bg)]);
-    }
-    const bar = contextLine(usages && usages.get(s.id), inner);
-    if (bar.length) body(bar.map((g) => seg(g.text, g.fg, bg, g.bold)));
+    for (const segs of subagentDetailSegs(state, s, status, live, dimmed, sel, usages && usages.get(s.id), inner, now, G, bg, false)) body(segs);
     push([edge(BOTTOM_LEFT_CAP + '─'.repeat(Math.max(0, cw - BOTTOM_FIXED)) + BOTTOM_RIGHT_CAP)]);
+  });
+  return lines;
+}
+
+function treeFlags(rows) {
+  const byId = new Map(rows.map((r) => [r.session.id, r]));
+  const childrenOf = new Map();
+  for (const r of rows) {
+    const pid = r.session.parentID;
+    if (!childrenOf.has(pid)) childrenOf.set(pid, []);
+    childrenOf.get(pid).push(r.session.id);
+  }
+  return rows.map((r) => {
+    const chain = [];
+    let id = r.session.id;
+    while (byId.has(id)) {
+      const pid = byId.get(id).session.parentID;
+      const siblings = childrenOf.get(pid) || [id];
+      chain.unshift(siblings[siblings.length - 1] === id);
+      if (!byId.has(pid)) break;
+      id = pid;
+    }
+    return Object.assign({}, r, { depth: chain.length - 1, isLast: chain });
+  });
+}
+
+function renderTree(state, rows, width_, now, selected, G, offset, shownId, usages, expanded) {
+  const T = THEME;
+  const lines = [];
+  treeFlags(rows).forEach((row, i) => {
+    const idx = offset + i;
+    const s = row.session;
+    const status = sessionStatus(s, state);
+    const live = status === 'running' || status === 'blocked';
+    const sel = !!shownId && s.id === shownId;
+    const cursor = idx === selected;
+    const bg = sel ? T.activeRow : cursor ? T.selection : null;
+    const accent = sel ? T.accent2 : cursor ? T.text : status === 'blocked' ? T.yellow : T.faint;
+    const dimmed = status === 'done' || status === 'failed';
+    const open = expanded.has(s.id);
+
+    const connectors = row.isLast.slice(0, row.depth).map((last) => (last ? TREE_GAP : TREE_VBAR)).join('');
+    const prefix = connectors + (row.isLast[row.depth] ? TREE_LAST : TREE_MID);
+    const marker = open ? TREE_OPEN : TREE_CLOSED;
+    const glyph = G[status];
+    const name = s.agent || '?';
+    const time = formatDuration(runTime(s, live, now));
+    const usage = usages && usages.get(s.id);
+    const used = usage ? contextUsed(usage) : null;
+    const tok = used != null ? compactNumber(used) : null;
+
+    const lead = [seg(' ' + prefix, accent, bg), seg(marker, accent, bg), seg(' ' + glyph + ' ', STATUS_COLOR[status], bg)];
+    const leadW = segsWidth(lead);
+    const timeSeg = seg(time, dimmed ? T.muted : T.text, bg);
+    const tokSegs = tok != null ? [seg(tok, T.muted, bg), seg(' · ', T.faint, bg)] : [];
+    const budget = Math.max(0, width_ - leadW - MIN_FILL);
+    const withTok = tok != null && budget - width(name) >= segsWidth(tokSegs) + width(time);
+    const right = withTok ? [...tokSegs, timeSeg] : [timeSeg];
+    const agent = truncate(name, Math.max(1, budget - segsWidth(right)));
+    const gap = Math.max(MIN_FILL, width_ - leadW - width(agent) - segsWidth(right));
+
+    const markerFrom = width(prefix) + 1;
+    const rowSegs = lead.concat([seg(agent, sel ? T.accent2 : T.text, bg, true), seg(' '.repeat(gap), null, bg)], right);
+    const line = cardLine(idx, rowSegs);
+    line.marker = { from: markerFrom, to: markerFrom + width(marker) };
+    lines.push(line);
+
+    if (open) {
+      const indent = ' ' + connectors + (row.isLast[row.depth] ? TREE_GAP : TREE_VBAR) + ' '.repeat(width(marker) + 1);
+      const inner = Math.max(0, width_ - width(indent));
+      for (const segs of subagentDetailSegs(state, s, status, live, dimmed, sel, usage, inner, now, G, bg, true)) {
+        lines.push(cardLine(idx, [seg(indent, accent, bg), ...segs, seg(' '.repeat(Math.max(0, inner - segsWidth(segs))), null, bg)]));
+      }
+    }
   });
   return lines;
 }
@@ -422,7 +526,7 @@ function rootStatus(state) {
   return state.active.has(root.id) ? 'running' : 'idle';
 }
 
-function renderGroupCard(g, width_, now, selected, G, offset, usages) {
+function renderGroupCard(g, width_, now, selected, G, offset, usages, mode, expanded) {
   const T = THEME;
   const st = rootStatus(g.data);
   const glyph = G[st];
@@ -434,8 +538,11 @@ function renderGroupCard(g, width_, now, selected, G, offset, usages) {
   const lines = [];
   const wrapLine = (line) => {
     const pad = Math.max(0, betweenWalls - segsWidth(line.segs));
+    const leadW = width(CARD_MARGIN) + width(WALL);
     const segs = [seg(CARD_MARGIN), edge(WALL), ...line.segs, seg(' '.repeat(pad)), edge(WALL)];
-    lines.push(belongsToRow(line) ? cardLine(line.row, segs) : chromeLine(segs));
+    const out = belongsToRow(line) ? cardLine(line.row, segs) : chromeLine(segs);
+    if (line.marker) out.marker = { from: line.marker.from + leadW, to: line.marker.to + leadW };
+    lines.push(out);
   };
 
   const name = g.agent || 'opencode';
@@ -456,7 +563,10 @@ function renderGroupCard(g, width_, now, selected, G, offset, usages) {
   if (rootBar.length) wrapLine(chromeLine([seg(GROUP_TEXT_GAP), ...rootBar]));
 
   if (g.data && g.rows.length) {
-    for (const l of renderBody(g.data, g.rows, betweenWalls, now, selected, G, offset, g.shownId, usages)) wrapLine(l);
+    const bodyLines = mode === 'tree'
+      ? renderTree(g.data, g.rows, betweenWalls, now, selected, G, offset, g.shownId, usages, expanded)
+      : renderBody(g.data, g.rows, betweenWalls, now, selected, G, offset, g.shownId, usages);
+    for (const l of bodyLines) wrapLine(l);
   } else {
     wrapLine(chromeLine([seg(GROUP_TEXT_GAP), seg(truncate(g.notice || 'No subagents yet', inner), T.muted)]));
   }
@@ -464,13 +574,62 @@ function renderGroupCard(g, width_, now, selected, G, offset, usages) {
   return lines;
 }
 
-function renderGroups(groups, width_, now, selected, G, usages) {
+function renderGroupTree(g, width_, now, selected, G, offset, usages, expanded) {
+  const T = THEME;
+  const data = g.data;
+  const root = data && data.root;
+  const status = rootStatus(data);
+  const open = !!data && expanded.has(data.rootId);
+  const marker = open ? TREE_OPEN : TREE_CLOSED;
+  const glyphColor = status === 'idle' ? T.muted : STATUS_COLOR[status];
+  const accent = g.focused ? T.accent : status === 'blocked' ? T.yellow : T.faint;
+  const nameColor = g.focused ? T.accent : status === 'blocked' ? T.yellow : T.text;
+  const name = g.agent || 'opencode';
+  const usage = usages && data && usages.get(data.rootId);
+  const used = usage ? contextUsed(usage) : null;
+  const tok = used != null ? compactNumber(used) : null;
+  const elapsed = root ? runTime(root, isLive(status), now) : null;
+  const time = elapsed == null ? null : formatDuration(elapsed);
+
+  const lead = [seg(CARD_MARGIN), seg(marker, accent), seg(' ' + G[status] + ' ', glyphColor)];
+  const leadW = segsWidth(lead);
+  const tokSegs = tok != null ? [seg(tok, T.muted), seg(' · ', T.faint)] : [];
+  const budget = Math.max(0, width_ - leadW - MIN_FILL);
+  const withTok = time != null && tok != null && budget - width(name) >= segsWidth(tokSegs) + width(time);
+  const right = time == null ? [] : withTok ? [...tokSegs, seg(time, T.text)] : [seg(time, T.text)];
+  const agent = truncate(name, Math.max(1, budget - segsWidth(right)));
+  const gap = Math.max(MIN_FILL, width_ - leadW - width(agent) - segsWidth(right));
+
+  const rootLine = chromeLine(lead.concat([seg(agent, nameColor, null, true), seg(' '.repeat(gap))], right));
+  rootLine.marker = { from: width(CARD_MARGIN), to: width(CARD_MARGIN) + width(marker) };
+  const lines = [rootLine];
+
+  if (open) {
+    const indent = CARD_MARGIN + '│' + ' '.repeat(Math.max(0, leadW - width(CARD_MARGIN) - 1));
+    const inner = Math.max(0, width_ - width(indent));
+    for (const segs of subagentDetailSegs(data, root, status, false, false, false, usage, inner, now, G, null, true)) {
+      lines.push(chromeLine([seg(indent, accent), ...segs]));
+    }
+  }
+
+  if (data && g.rows.length) {
+    lines.push(...renderTree(data, g.rows, width_, now, selected, G, offset, g.shownId, usages, expanded));
+  } else {
+    const indent = ' '.repeat(width(CARD_MARGIN) + width(TREE_MID));
+    lines.push(chromeLine([seg(indent), seg(truncate(g.notice || 'No subagents yet', Math.max(0, width_ - width(indent))), T.muted)]));
+  }
+  return lines;
+}
+
+function renderGroups(groups, width_, now, selected, G, usages, mode, expanded) {
   const lines = [];
   let offset = 0;
   groups.forEach((g, i) => {
     if (i) lines.push(chromeLine([]));
     if (g.heading) lines.push(chromeLine([seg(' ╌ ' + truncate(g.heading, width_ - 4), THEME.muted)]));
-    const card = renderGroupCard(g, width_, now, selected, G, offset, usages);
+    const card = mode === 'tree'
+      ? renderGroupTree(g, width_, now, selected, G, offset, usages, expanded)
+      : renderGroupCard(g, width_, now, selected, G, offset, usages, mode, expanded);
     card.forEach((l) => { l.card = i; });
     lines.push(...card);
     if (g.data) offset += g.rows.length;
@@ -586,7 +745,7 @@ function navSocketPath(paneId, runtimeDir) {
 
 module.exports = {
   compactNumber, formatDuration, totalTokens, sessionStatus, runTime, summarizeTool, latestToolFromMessages,
-  flattenTree, activeRows, countStatuses, truncate, wrap, width, renderHeader, renderBody, renderGroups, renderFooter, noticeLine, scrollFor, scrollBy, lineHit, segsToAnsi, segsToPlain,
-  contextBar, contextLine, belongsToRow, glyphSet, THEME,
+  flattenTree, activeRows, countStatuses, truncate, wrap, width, renderHeader, renderBody, renderTree, renderGroupTree, renderGroups, renderFooter, noticeLine, scrollFor, scrollBy, lineHit, segsToAnsi, segsToPlain,
+  contextBar, contextLine, contextUsed, belongsToRow, glyphSet, THEME,
   navSocketPath, rightEdgeSplit, splitIdToPath, rightSplitPathOf,
 };
