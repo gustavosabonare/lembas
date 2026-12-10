@@ -12,10 +12,6 @@ import path from "node:path";
 const SOURCE = "user:opencode-context";
 const AGENT = "opencode";
 const TOKEN = "context";
-const LEGACY_TOKENS = [
-  ...Array.from({ length: 6 }, (_, i) => [`sub${i + 1}`, `sub${i + 1}_title`]).flat(),
-  "sub_more",
-];
 const ROUTE_POLL_MS = 500;
 const DEBOUNCE_MS = 750;
 const KEEPALIVE_MS = 5 * 60_000;
@@ -231,7 +227,7 @@ function setup(api) {
   let generation = 0;
   let last;
   let debounce;
-  let chain = report(Object.fromEntries(LEGACY_TOKENS.map((key) => [key, null]))).catch(() => {});
+  let chain = Promise.resolve();
 
   function root(id) {
     return (id && api.data.session.root?.(id)) || id;
