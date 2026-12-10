@@ -151,20 +151,22 @@ function interactive(tabId) {
     clearTimeout(g.timer);
     g.timer = setTimeout(() => runSnapshot(g), delay);
   }
+  function snapshotStillWanted(g, requestedRootId) {
+    return requestedRootId === g.rootId && S.groups.get(g.paneId) === g;
+  }
   async function runSnapshot(g) {
     if (g.running) { g.again = true; return; }
     g.running = true;
     const rootId = g.rootId;
-    const current = () => rootId === g.rootId && S.groups.get(g.paneId) === g;
     try {
       const data = await oc.snapshot(rootId);
-      if (current()) {
+      if (snapshotStillWanted(g, rootId)) {
         g.data = data;
         g.rows = M.flattenTree(data.sessions, rootId);
         g.error = '';
       }
     } catch (e) {
-      if (current()) { g.error = 'OpenCode: ' + e.message.split('\n')[0]; flash(g.error); }
+      if (snapshotStillWanted(g, rootId)) { g.error = 'OpenCode: ' + e.message.split('\n')[0]; flash(g.error); }
     }
     g.running = false;
     if (g.again) { g.again = false; requestSnapshot(g, 0); }
