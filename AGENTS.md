@@ -58,6 +58,7 @@ Files are **copied**, never symlinked.
 7. **Idempotent**: check whether a tool is already installed (and at what version) before installing it.
 8. **Verify** with the playbook's verification step and report the real output. If it fails, say so; do not claim success.
 9. **No agent-specific assumptions**: instructions here must work for any agent. Do not rely on one agent's features.
+10. **Shell scripts are bash.** Use the `.sh` extension and `#!/usr/bin/env bash`, run them with `bash`, and keep them compatible with bash 3.2 (the version macOS ships). On Windows, use Git Bash. The exception is a script that another tool launches with an explicit `sh` (`conversation.sh`, `run-node.sh`, `mcp-browser.sh`): it stays POSIX `sh`.
 
 ## Language
 

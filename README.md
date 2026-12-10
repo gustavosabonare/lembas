@@ -18,7 +18,7 @@ The repo is the source of truth. Files are copied (not symlinked) between the re
 4. Open the repo with an agent (`opencode`) and ask it to run the playbooks listed in `AGENTS.md`: zsh + oh-my-zsh, Node (nvm), herdr, the herdr-resurrect plugin, the opencode version check, the opencode MCP servers, and the terminal font (JetBrainsMono Nerd Font, size 10).
 5. Log in by hand where needed (credentials are never stored here): opencode (start it and follow the login flow), `gh auth login`, SSH keys.
 
-macOS needs Homebrew first (https://brew.sh). On Linux, `bootstrap.sh` uses `apt`.
+macOS needs Homebrew first (https://brew.sh). On Linux, `bootstrap.sh` uses `apt`. The scripts are bash; on Windows, run them from Git Bash.
 
 ## Daily use
 
