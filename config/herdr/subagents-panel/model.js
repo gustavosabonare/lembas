@@ -271,7 +271,9 @@ function renderHeader(counts, label, width_, G, opts) {
 // Body: list of { row, segs } (row = offset + index into rows, so clicks and scrolling map back to
 // subagents; row is null on lines that are not a card).
 // state: { rootId, sessions: Map, active: Set, blocked: Set, activity: Map }
-function renderBody(state, rows, width_, now, selected, G, offset) {
+// selected: row index of the keyboard cursor (light border). shownId: the session the parent agent's
+// TUI shows now; its card is drawn as selected (orange border, highlighted background), one per group.
+function renderBody(state, rows, width_, now, selected, G, offset, shownId) {
   offset = offset || 0;
   G = G || GLYPHS.nerd;
   const T = THEME;
@@ -281,9 +283,10 @@ function renderBody(state, rows, width_, now, selected, G, offset) {
     const s = row.session;
     const status = sessionStatus(s, state);
     const live = status === 'running' || status === 'blocked';
-    const sel = idx === selected;
+    const sel = !!shownId && s.id === shownId;
+    const cursor = idx === selected;
     const bg = sel ? T.activeRow : null;
-    const border = sel ? T.accent : status === 'blocked' ? T.yellow : T.faint;
+    const border = sel ? T.accent : cursor ? T.text : status === 'blocked' ? T.yellow : T.faint;
     const dimmed = status === 'done' || status === 'failed';
     const indent = Math.min(row.depth * 2, Math.max(0, width_ - 2 - 16));
     const cw = Math.max(8, width_ - 2 - indent); // card outer width
@@ -363,7 +366,7 @@ function renderGroupCard(g, width_, now, selected, G, offset) {
 
   if (g.data && g.rows.length) {
     // renderBody(w) draws cards from column 1 to w-2: give it the space between the outer borders.
-    for (const l of renderBody(g.data, g.rows, cw - 2, now, selected, G, offset)) wrapLine(l.row, l.segs);
+    for (const l of renderBody(g.data, g.rows, cw - 2, now, selected, G, offset, g.shownId)) wrapLine(l.row, l.segs);
   } else {
     wrapLine(null, [seg(' '), seg(truncate(g.notice || 'No subagents yet', inner), T.muted)]);
   }
@@ -373,7 +376,7 @@ function renderGroupCard(g, width_, now, selected, G, offset) {
 
 // Body for several parent agents: one outer card each (renderGroupCard), separated by a blank line.
 // Row indices run across all groups (see renderBody).
-// groups: [{ agent, title, focused, data, rows (visible ones), notice }]
+// groups: [{ agent, title, focused, data, rows (visible ones), notice, shownId }]
 function renderGroups(groups, width_, now, selected, G) {
   const lines = [];
   let offset = 0;
@@ -390,7 +393,7 @@ function renderFooter(width_, message) {
   const T = THEME;
   const rule = [seg(' ' + '─'.repeat(Math.max(0, width_ - 2)), T.faint)];
   if (message) return [rule, [seg(' '), seg(truncate(message, width_ - 1), T.yellow)]];
-  const keys = [['↑↓', 'select'], ['⏎', 'open'], ['p', 'parent'], ['q', 'close']];
+  const keys = [['↑↓', 'select'], ['⏎', 'parent'], ['p', 'pane'], ['q', 'close']];
   const build = (sep, labels) => { // labels: which keys keep their label
     const line = [seg(' ')];
     keys.forEach(([key, label], i) => {

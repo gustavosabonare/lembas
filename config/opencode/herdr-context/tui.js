@@ -12,7 +12,9 @@
 //    $XDG_RUNTIME_DIR (or /tmp)/opencode-nav-<HERDR_PANE_ID>.sock, mode 0600,
 //    pane id with characters outside [A-Za-z0-9_-] replaced by "_".
 //    Protocol: one JSON object per line, {"sessionID":"ses_..."}; each line is
-//    answered with {"ok":true} or {"ok":false,"error":"..."}.
+//    answered with {"ok":true} or {"ok":false,"error":"..."}. The line
+//    {"current":true} is answered with {"ok":true,"sessionID":"ses_..."|null},
+//    the session the TUI shows now (the panel uses it to toggle back).
 //
 //    Outside herdr's integration, when OPENCODE_NAV_ID is set (the subagents
 //    panel's conversation pane), only this socket runs, named
@@ -127,8 +129,9 @@ function alive(file) {
 }
 
 // Navigation socket server. `navigate(sessionID)` switches the TUI; it may throw.
+// `current()` returns the session id the TUI shows now, or undefined.
 // Returns a function that closes the server and removes the socket file.
-function navServer(file, navigate) {
+function navServer(file, navigate, current) {
   let closed = false;
   let owned = false;
   const server = net.createServer((conn) => {
@@ -136,12 +139,20 @@ function navServer(file, navigate) {
     const reply = (body) => conn.writable && conn.write(`${JSON.stringify(body)}\n`);
     const handle = (line) => {
       if (!line.trim()) return;
-      let sessionID;
+      let request;
       try {
-        sessionID = JSON.parse(line)?.sessionID;
+        request = JSON.parse(line);
       } catch {
         return reply({ ok: false, error: "invalid JSON" });
       }
+      if (request?.current === true) {
+        try {
+          return reply({ ok: true, sessionID: current() ?? null });
+        } catch (error) {
+          return reply({ ok: false, error: String(error?.message ?? error) });
+        }
+      }
+      const sessionID = request?.sessionID;
       if (typeof sessionID !== "string" || !SESSION_ID.test(sessionID)) {
         return reply({ ok: false, error: "invalid sessionID" });
       }
@@ -205,16 +216,26 @@ function navServer(file, navigate) {
   return close;
 }
 
+// Session id of the TUI's current route (not its root), or undefined.
+function routeSession(api) {
+  const route = api.ui.router.current();
+  return route?.type === "session" ? route.sessionID : undefined;
+}
+
 // Navigation-only mode, for the subagents panel's conversation pane: herdr's
 // integration is off there (no HERDR_PANE_ID), so the panel names the socket
 // with OPENCODE_NAV_ID instead and reuses that pane for every subagent.
 function setupNavOnly(api, navId) {
   if (process.platform === "win32") return;
   let disposed = false;
-  const closeNav = navServer(navSocketPath(navId), (sessionID) => {
-    if (disposed) throw new Error("plugin disposed");
-    api.ui.router.navigate({ type: "session", sessionID });
-  });
+  const closeNav = navServer(
+    navSocketPath(navId),
+    (sessionID) => {
+      if (disposed) throw new Error("plugin disposed");
+      api.ui.router.navigate({ type: "session", sessionID });
+    },
+    () => routeSession(api),
+  );
   return () => {
     disposed = true;
     closeNav();
@@ -303,10 +324,14 @@ function setup(api) {
   const closeNav =
     process.platform === "win32"
       ? () => {}
-      : navServer(navSocketPath(process.env.HERDR_PANE_ID), (sessionID) => {
-          if (disposed) throw new Error("plugin disposed");
-          api.ui.router.navigate({ type: "session", sessionID });
-        });
+      : navServer(
+          navSocketPath(process.env.HERDR_PANE_ID),
+          (sessionID) => {
+            if (disposed) throw new Error("plugin disposed");
+            api.ui.router.navigate({ type: "session", sessionID });
+          },
+          () => routeSession(api),
+        );
 
   return () => {
     disposed = true;
