@@ -163,6 +163,14 @@ const SPIN_MS = 100;
 
 const seg = (text, fg, bg, bold) => ({ text, fg: fg || null, bg: bg || null, bold: !!bold });
 const segsWidth = (segs) => segs.reduce((a, g) => a + width(g.text), 0);
+const TOP_LEFT_CAP = '╭─ ';
+const CARD_TOP_RIGHT_CAP = ' ╮';
+const GROUP_TOP_RIGHT_CAP = '╮';
+const GLYPH_GAP = ' ';
+const FILL_GAP = ' ';
+const CARD_TOP_FIXED = width(TOP_LEFT_CAP) + width(GLYPH_GAP) + 2 * width(FILL_GAP) + width(CARD_TOP_RIGHT_CAP);
+const GROUP_TOP_FIXED = width(TOP_LEFT_CAP) + width(GLYPH_GAP) + width(FILL_GAP) + width(GROUP_TOP_RIGHT_CAP);
+const MIN_FILL = 1;
 
 function countStatuses(state, rows, into) {
   const counts = into || { running: 0, blocked: 0, done: 0, failed: 0 };
@@ -262,15 +270,15 @@ function renderBody(state, rows, width_, now, selected, G, offset, shownId) {
     const tok = compactNumber(totalTokens(s.tokens));
     const glyph = G[status];
     const name = s.agent || '?';
-    const room = cw - 9 - width(glyph);
+    const room = cw - CARD_TOP_FIXED - MIN_FILL - width(glyph);
     const withTok = room - Math.min(width(name), 6) >= width(time + ' · ' + tok);
     const meta = withTok ? time + ' · ' + tok : time;
     const agent = truncate(name, Math.max(1, room - width(meta)));
-    const fill = '─'.repeat(Math.max(1, cw - 8 - width(glyph) - width(agent) - width(meta)));
+    const fill = '─'.repeat(Math.max(MIN_FILL, cw - CARD_TOP_FIXED - width(glyph) - width(agent) - width(meta)));
     push([
-      edge('╭─ '), seg(glyph + ' ', STATUS_COLOR[status], bg), seg(agent, sel ? T.accent2 : T.text, bg, true),
-      edge(' ' + fill + ' '), seg(time, dimmed ? T.muted : T.text, bg),
-      ...(withTok ? [seg(' · ', T.faint, bg), seg(tok, T.muted, bg)] : []), edge(' ╮'),
+      edge(TOP_LEFT_CAP), seg(glyph + GLYPH_GAP, STATUS_COLOR[status], bg), seg(agent, sel ? T.accent2 : T.text, bg, true),
+      edge(FILL_GAP + fill + FILL_GAP), seg(time, dimmed ? T.muted : T.text, bg),
+      ...(withTok ? [seg(' · ', T.faint, bg), seg(tok, T.muted, bg)] : []), edge(CARD_TOP_RIGHT_CAP),
     ]);
 
     const body = (segs) => push([edge('│ '), ...segs, seg(' '.repeat(Math.max(0, inner - segsWidth(segs))), null, bg), edge(' │')]);
@@ -310,10 +318,10 @@ function renderGroupCard(g, width_, now, selected, G, offset) {
     lines.push({ row, segs: [seg(' '), edge('│'), ...segs, seg(' '.repeat(pad)), edge('│')] });
   };
 
-  const agent = truncate(g.agent || 'opencode', Math.max(1, cw - 7 - width(glyph)));
-  const fill = '─'.repeat(Math.max(1, cw - 6 - width(glyph) - width(agent)));
-  lines.push({ row: null, segs: [seg(' '), edge('╭─ '), seg(glyph + ' ', st === 'idle' ? T.muted : STATUS_COLOR[st]),
-    seg(agent, g.focused ? T.accent : T.text, null, true), edge(' ' + fill + '╮')] });
+  const agent = truncate(g.agent || 'opencode', Math.max(1, cw - GROUP_TOP_FIXED - MIN_FILL - width(glyph)));
+  const fill = '─'.repeat(Math.max(MIN_FILL, cw - GROUP_TOP_FIXED - width(glyph) - width(agent)));
+  lines.push({ row: null, segs: [seg(' '), edge(TOP_LEFT_CAP), seg(glyph + GLYPH_GAP, st === 'idle' ? T.muted : STATUS_COLOR[st]),
+    seg(agent, g.focused ? T.accent : T.text, null, true), edge(FILL_GAP + fill + GROUP_TOP_RIGHT_CAP)] });
   if (g.title) wrapLine(null, [seg(' '), seg(truncate(g.title, inner), T.muted)]);
 
   if (g.data && g.rows.length) {
