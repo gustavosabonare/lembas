@@ -41,6 +41,8 @@ Then install the TTT editor plugin, once per machine (skip if `herdr plugin list
 
 The panel also opens by itself in every new workspace, including those made by `herdr worktree create` / `worktree open` (when it opens a new workspace): the manifest has an `[[events]]` hook on `workspace.created` that runs `auto-open.js`. It targets the new workspace's active tab (from the event JSON, not the focused tab), retries up to 10 times 300 ms apart until the tab's panes are listed, does nothing if a panel already exists (it never closes one), and does not take focus. New tabs in an existing workspace do not get it (to add that, add a `tab.created` hook with the same command, and handle the tab id from `tab.tab_id`). Check the hook after linking: `herdr plugin list` must show no warning for `subagents-panel`; hook output is in `herdr plugin log list`.
 
+Worktree groups: when the panel's workspace belongs to a worktree group (same `worktree.repo_key` in `herdr workspace list`: the primary checkout workspace plus the workspaces of its linked worktrees, from `herdr worktree create`), the panel also shows the OpenCode panes of every other workspace of the group, in all their tabs. Its own tab comes first, then the other workspaces in workspace order; the first card of each other workspace is preceded by a muted heading line ` ╌ <workspace label>`. This works the same from the primary workspace and from a linked one. The header counts, live updates, click/`Enter`, `p` (the conversation pane opens below that parent, in its own workspace) and the inactive filter work for those cards too. Workspaces opening or closing are picked up by the 10-second pane refresh (and at once when a new OpenCode pane reports itself). A workspace without a group behaves as before. To see the grouped view without a plugin pane: `node ~/.config/herdr/subagents-panel/panel.js --workspace <workspace id> [--tab <tab id>] [--width N] [--color]` (needs the live herdr session).
+
 Why a plugin pane and not sidebar rows: `docs/adr/0002-opencode-subagents-panel-as-herdr-plugin.md`.
 
 ## Verification
@@ -52,6 +54,7 @@ herdr integration status | grep opencode   # opencode: current (v13 or newer)
 herdr agent list   # once an OpenCode session has replied, its agent shows a "context" token
 herdr plugin list | grep subagents-panel   # subagents-panel ... enabled
 node ~/.config/herdr/subagents-panel/panel.js --snapshot <root session id> [--color]   # prints the subagent cards once (no herdr needed)
+node ~/.config/herdr/subagents-panel/panel.js --workspace <workspace id>   # grouped view of a worktree group, once
 bash scripts/check-palette.sh   # run from the repo root: panel colors in model.js match [theme.custom] in config.toml (exit 0)
 ```
 

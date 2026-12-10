@@ -2,17 +2,19 @@
 // Usage:
 //   panel.js [--tab <tabId>]                     interactive panel (herdr plugin pane `panel`; tab from $PANEL_TAB)
 //   panel.js --snapshot <rootSessionID> [--width N] [--color]   print the tree once (no herdr needed)
+//   panel.js --workspace <wsId> [--tab <tabId>] [--width N] [--color]   print the OpenCode panes of a workspace and its worktree-group mates once
 'use strict';
 
 const net = require('net');
 const M = require('./model');
 const oc = require('./opencode');
+const { wsOfPane, wsOfTab, groupMates, selectPanes } = require('./scope');
 
 function parseArgs(argv) {
   const out = {};
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--tab' || a === '--snapshot' || a === '--width') out[a.slice(2)] = argv[++i];
+    if (a === '--tab' || a === '--snapshot' || a === '--width' || a === '--workspace') out[a.slice(2)] = argv[++i];
     else if (a === '--color') out.color = true;
   }
   return out;
@@ -36,6 +38,43 @@ async function snapshotMode(rootId, width, color) {
   process.stdout.write(lines.map(fmt).join('\n') + '\n');
 }
 
+async function workspaceMode(wsId, tabId, width, color) {
+  const herdr = require('./herdr');
+  const [panes, workspaces] = await Promise.all([herdr.paneList(), herdr.workspaceList()]);
+  const ws = workspaces.find((w) => w.workspace_id === wsId);
+  const tab = tabId || (ws && ws.active_tab_id);
+  if (!tab) throw new Error('workspace ' + wsId + ' not found (and no --tab given)');
+  const ok = (p) => p && p.agent === 'opencode' && !String(p.label || '').startsWith('subagent');
+  const entries = selectPanes(panes, workspaces, tab, ok);
+  const now = Date.now();
+  const usages = new Map();
+  const blocks = [];
+  let counts = null;
+  for (const { pane, heading } of entries) {
+    const rootId = (pane.agent_session && pane.agent_session.value) || null;
+    if (!rootId) {
+      blocks.push({ agent: 'opencode', title: '', data: null, rows: [], notice: 'Waiting for an OpenCode session…', heading });
+      continue;
+    }
+    try {
+      const data = await oc.snapshot(rootId);
+      const rows = M.flattenTree(data.sessions, rootId);
+      const ids = [rootId].concat(rows.map((r) => r.session.id));
+      const fetched = await oc.mapLimit(ids, 4, (id) => oc.usage(id));
+      ids.forEach((id, i) => { if (fetched[i]) usages.set(id, fetched[i]); });
+      counts = M.countStatuses(data, rows, counts);
+      blocks.push({ agent: data.root && data.root.agent, title: data.root && data.root.title, data, rows, notice: 'No subagents', heading });
+    } catch (e) {
+      blocks.push({ agent: 'opencode', title: '', data: null, rows: [], notice: 'OpenCode: ' + e.message.split('\n')[0], heading });
+    }
+  }
+  const label = blocks.length > 1 ? blocks.length + ' agents' : '';
+  const lines = M.renderHeader(counts, label, width, G).lines.slice();
+  for (const l of M.renderGroups(blocks, width, now, -1, G, usages)) lines.push(l.segs);
+  const fmt = color ? (l) => M.segsToAnsi(l, width) : (l) => M.segsToPlain(l).replace(/\s+$/, '');
+  process.stdout.write(lines.map(fmt).join('\n') + '\n');
+}
+
 
 const HEADER_ROWS = 3;
 const SGR_MOUSE = /^\x1b\[<(\d+);(\d+);(\d+)([Mm])/;
@@ -46,6 +85,8 @@ function interactive(tabId) {
   const S = {
     self: process.env.HERDR_PANE_ID || null,
     groups: new Map(),
+    mates: new Set(),
+    workspaces: [],
     focusedPane: null,
     hideInactive: true,
     headerButton: null,
@@ -156,7 +197,7 @@ function interactive(tabId) {
       const root = g.data && g.data.root;
       return {
         agent: root && root.agent, title: root ? root.title : '', focused: groups.length > 1 && g.paneId === S.focusedPane,
-        data: g.data, rows: visible, notice: groupNotice(g, visible), shownId: g.shownId,
+        data: g.data, rows: visible, notice: groupNotice(g, visible), shownId: g.shownId, heading: g.heading,
       };
     });
     const label = groups.length > 1 ? groups.length + ' agents' : '';
@@ -282,8 +323,9 @@ function interactive(tabId) {
     oc.eventStream(onOpencodeEvent, () => setTimeout(() => { startStream(); snapshotAll(0); }, 1000));
   }
 
-  const isCandidate = (p) => p && p.tab_id === tabId && p.agent === 'opencode' && p.pane_id !== S.self &&
+  const baseOk = (p) => p && p.agent === 'opencode' && p.pane_id !== S.self &&
     !S.conversationPaneIds.has(p.pane_id) && !String(p.label || '').startsWith('subagent');
+  const isCandidate = (p) => baseOk(p) && (p.tab_id === tabId || S.mates.has(wsOfPane(p)));
 
   function createConversation(paneId, sessionId, navId, parent) {
     return { paneId, sessionId, navId, parent };
@@ -301,6 +343,7 @@ function interactive(tabId) {
       running: false,
       again: false,
       shownId: null,
+      heading: null,
     };
   }
 
@@ -331,16 +374,20 @@ function interactive(tabId) {
 
   async function refreshPanes() {
     let panes;
-    try { panes = await herdr.paneList(); } catch (e) { flash(e.message); return; }
+    try {
+      [panes] = await Promise.all([herdr.paneList(), herdr.workspaceList().then((w) => { S.workspaces = w; return w; }, () => S.workspaces)]);
+    } catch (e) { flash(e.message); return; }
+    const workspaces = S.workspaces;
     const alive = new Set(panes.map((p) => p.pane_id));
     if (S.conversation && !alive.has(S.conversation.paneId)) S.conversation = null;
     for (const id of S.conversationPaneIds) if (!alive.has(id)) S.conversationPaneIds.delete(id);
-    const cands = panes.filter(isCandidate);
+    S.mates = new Set(groupMates(workspaces, wsOfTab(tabId)).map((w) => w.workspace_id));
+    const entries = selectPanes(panes, workspaces, tabId, baseOk);
     const groups = new Map();
-    for (const p of cands) upsertGroup(p, groups);
+    for (const e of entries) upsertGroup(e.pane, groups).heading = e.heading;
     for (const [id, g] of S.groups) if (!groups.has(id)) { clearTimeout(g.timer); clearTimeout(g.usageTimer); }
     S.groups = groups;
-    const focused = cands.find((p) => p.focused);
+    const focused = entries.map((e) => e.pane).find((p) => p.focused);
     if (focused) S.focusedPane = focused.pane_id;
     setNotice();
     render();
@@ -378,6 +425,10 @@ function interactive(tabId) {
           render();
         } else if (S.groups.has(p.pane_id)) {
           refreshSoon();
+        } else if (p.agent === 'opencode' && wsOfPane(p) !== wsOfTab(tabId) && !S.mates.has(wsOfPane(p)) &&
+          !S.workspaces.some((w) => w.workspace_id === wsOfPane(p)) &&
+          !String(p.label || '').startsWith('subagent')) {
+          refreshSoon(); // may be a new workspace of this worktree group
         }
         return;
       }
@@ -575,11 +626,14 @@ function interactive(tabId) {
 
 const args = parseArgs(process.argv.slice(2));
 const tab = args.tab || process.env.PANEL_TAB || process.env.HERDR_TAB_ID;
-if (args.snapshot) {
-  snapshotMode(args.snapshot, Math.max(24, parseInt(args.width, 10) || 40), args.color).catch((e) => { console.error(e.message); process.exit(1); });
+const fail = (e) => { console.error(e.message); process.exit(1); };
+if (args.workspace) {
+  workspaceMode(args.workspace, args.tab, Math.max(24, parseInt(args.width, 10) || 40), args.color).catch(fail);
+} else if (args.snapshot) {
+  snapshotMode(args.snapshot, Math.max(24, parseInt(args.width, 10) || 40), args.color).catch(fail);
 } else if (tab) {
   interactive(tab);
 } else {
-  console.error('usage: panel.js [--tab <tabId>] | --snapshot <rootSessionID> [--width N] [--color]   (tab also from $PANEL_TAB)');
+  console.error('usage: panel.js [--tab <tabId>] | --snapshot <rootSessionID> [--width N] [--color] | --workspace <wsId> [--tab <tabId>] [--width N] [--color]   (tab also from $PANEL_TAB)');
   process.exit(2);
 }
