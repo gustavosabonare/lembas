@@ -378,30 +378,29 @@ function renderBody(state, rows, width_, now, selected, G, offset, shownId, usag
     const time = formatDuration(runTime(s, live, now));
     const tok = compactNumber(totalTokens(s.tokens));
     const glyph = G[status];
-    const name = s.agent || '?';
     const budget = cw - CARD_TOP_FIXED - MIN_FILL - width(glyph);
     const tokenMeta = ' · ' + tok;
     let withTok = false;
     let chip = null;
     if (shortModel(s.model)) {
-      chip = modelChip(s.model, budget - width(name) - width(time) - width(tokenMeta), T, bg);
+      chip = modelChip(s.model, budget - width(time) - width(tokenMeta), T, bg);
       if (chip) withTok = true;
-      else chip = modelChip(s.model, budget - width(name) - width(time), T, bg);
+      else chip = modelChip(s.model, budget - width(time), T, bg);
     } else {
-      withTok = budget - width(name) >= width(time) + width(tokenMeta);
+      withTok = budget >= width(time) + width(tokenMeta);
     }
     if (!chip && shortModel(s.model)) withTok = false;
     const rightWidth = width(time) + (withTok ? width(tokenMeta) : 0) + (chip ? chip.width : 0);
-    const agent = truncate(name, Math.max(1, budget - rightWidth));
-    const fill = '─'.repeat(Math.max(MIN_FILL, cw - CARD_TOP_FIXED - width(glyph) - width(agent) - rightWidth));
+    const fill = '─'.repeat(Math.max(MIN_FILL, cw - CARD_TOP_FIXED - width(glyph) - rightWidth));
     push([
-      edge(TOP_LEFT_CAP), seg(glyph + GLYPH_GAP, STATUS_COLOR[status], bg), seg(agent, sel ? T.accent2 : T.text, bg, true),
+      edge(TOP_LEFT_CAP), seg(glyph + GLYPH_GAP, STATUS_COLOR[status], bg),
       edge(FILL_GAP + fill + FILL_GAP), seg(time, dimmed ? T.muted : T.text, bg),
       ...(withTok ? [seg(' · ', T.faint, bg), seg(tok, T.muted, bg)] : []),
       ...(chip ? chip.segs : []), edge(CARD_TOP_RIGHT_CAP),
     ]);
 
     const body = (segs) => push([edge(BODY_LEFT), ...segs, seg(' '.repeat(Math.max(0, inner - segsWidth(segs))), null, bg), edge(BODY_RIGHT)]);
+    body([seg(truncate(s.agent || '?', inner), sel ? T.accent2 : T.text, bg, true)]);
     let title = wrap(s.title || s.id, inner);
     if (title.length > 2) title = [title[0], truncate(title.slice(1).join(' '), inner)];
     for (const t of title) body([seg(t, dimmed && !sel ? T.muted : T.text, bg, sel)]);
@@ -442,14 +441,13 @@ function renderGroupCard(g, width_, now, selected, G, offset, usages) {
     lines.push(belongsToRow(line) ? cardLine(line.row, segs) : chromeLine(segs));
   };
 
-  const name = g.agent || 'opencode';
   const budget = cw - GROUP_TOP_FIXED - MIN_FILL - width(glyph);
-  const chip = modelChip(g.data && g.data.root && g.data.root.model, budget - width(name), T, null);
+  const chip = modelChip(g.data && g.data.root && g.data.root.model, budget, T, null);
   const rightWidth = chip ? chip.width : 0;
-  const agent = truncate(name, Math.max(1, budget - rightWidth));
-  const fill = '─'.repeat(Math.max(MIN_FILL, cw - GROUP_TOP_FIXED - width(glyph) - width(agent) - rightWidth));
+  const fill = '─'.repeat(Math.max(MIN_FILL, cw - GROUP_TOP_FIXED - width(glyph) - rightWidth));
   lines.push(chromeLine([seg(CARD_MARGIN), edge(TOP_LEFT_CAP), seg(glyph + GLYPH_GAP, st === 'idle' ? T.muted : STATUS_COLOR[st]),
-    seg(agent, g.focused ? T.accent : T.text, null, true), edge(FILL_GAP + fill), ...(chip ? chip.segs : []), edge(GROUP_TOP_RIGHT_CAP)]));
+    edge(FILL_GAP + fill), ...(chip ? chip.segs : []), edge(GROUP_TOP_RIGHT_CAP)]));
+  wrapLine(chromeLine([seg(GROUP_TEXT_GAP), seg(truncate(g.agent || 'opencode', inner), g.focused ? T.accent : T.text, null, true)]));
   if (g.title) wrapLine(chromeLine([seg(GROUP_TEXT_GAP), seg(truncate(g.title, inner), T.muted)]));
   const rootBar = contextBar(usages && g.data && usages.get(g.data.rootId), inner);
   if (rootBar.length) wrapLine(chromeLine([seg(GROUP_TEXT_GAP), ...rootBar]));
