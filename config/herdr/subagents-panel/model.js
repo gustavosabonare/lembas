@@ -514,9 +514,14 @@ function scrollFor(lines, selected, height, prevOffset) {
   lines.forEach((l, i) => { if (belongsToRow(l) && l.row === selected) { if (first < 0) first = i; last = i; } });
   let off = Math.min(prevOffset || 0, Math.max(0, lines.length - height));
   if (first < 0) return off;
-  if (first > 0 && !belongsToRow(lines[first - 1]) && last - first + 1 < height) first--;
-  if (first < off) off = first;
-  if (last >= off + height) off = Math.min(first, last - height + 1);
+  const hasRowBefore = lines.slice(0, first).some(belongsToRow);
+  const hasRowAfter = lines.slice(last + 1).some(belongsToRow);
+  let top = first, bottom = last;
+  while (top > 0 && !belongsToRow(lines[top - 1]) && (!hasRowBefore || top === first) && bottom - top + 1 < height) top--;
+  if (!hasRowAfter) bottom = lines.length - 1;
+  if (!hasRowBefore && bottom - top + 1 <= height) top = 0;
+  if (top < off) off = top;
+  if (bottom >= off + height) off = Math.min(first, bottom - height + 1);
   return Math.max(0, off);
 }
 
