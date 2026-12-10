@@ -1,0 +1,3 @@
+interface:
+  display_name: "Visualize"
+  short_description: "Sketch an idea as a temporary HTML page and open it"
