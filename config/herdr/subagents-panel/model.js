@@ -186,6 +186,7 @@ const BOTTOM_FIXED = width(BOTTOM_LEFT_CAP) + width(BOTTOM_RIGHT_CAP);
 const MIN_CARD_WIDTH = 8;
 const MIN_GROUP_WIDTH = 10;
 const MIN_INDENTED_CARD_WIDTH = 16;
+const INDENT_STEP = 2;
 const GROUP_TEXT_GAP = ' ';
 
 function countStatuses(state, rows, into) {
@@ -273,7 +274,7 @@ function renderBody(state, rows, width_, now, selected, G, offset, shownId) {
     const bg = sel ? T.activeRow : null;
     const border = sel ? T.accent : cursor ? T.text : status === 'blocked' ? T.yellow : T.faint;
     const dimmed = status === 'done' || status === 'failed';
-    const indent = Math.min(row.depth * 2, Math.max(0, width_ - CARD_MARGIN_TOTAL - MIN_INDENTED_CARD_WIDTH));
+    const indent = Math.min(row.depth * INDENT_STEP, Math.max(0, width_ - CARD_MARGIN_TOTAL - MIN_INDENTED_CARD_WIDTH));
     const cw = Math.max(MIN_CARD_WIDTH, width_ - CARD_MARGIN_TOTAL - indent);
     const inner = cw - BODY_FRAME;
     const pad = [seg(CARD_MARGIN + ' '.repeat(indent))];
@@ -431,7 +432,10 @@ function rightSplitPathOf(layout, paneId) {
   return cands.length ? splitIdToPath(cands[0].id) : null;
 }
 
-// herdr cannot split the tab root, so this is as far right as a new pane can go. Returns null without panes.
+const MIN_SPLIT_RATIO = 0.3;
+const MAX_SPLIT_RATIO = 0.85;
+
+// herdr cannot split the tab root, so this is as far right as a new pane can go.
 function rightEdgeSplit(layout, share) {
   const panes = (layout && layout.panes) || [];
   if (!panes.length) return null;
@@ -442,7 +446,7 @@ function rightEdgeSplit(layout, share) {
   const pane = panes.filter(touchesRightEdge).sort(tallestThenTopmost)[0];
   const total = (layout.area && layout.area.width) || edge;
   const ratio = 1 - (share * total) / pane.rect.width;
-  return { paneId: pane.pane_id, ratio: Math.min(0.85, Math.max(0.3, ratio)) };
+  return { paneId: pane.pane_id, ratio: Math.min(MAX_SPLIT_RATIO, Math.max(MIN_SPLIT_RATIO, ratio)) };
 }
 
 function navSocketPath(paneId, runtimeDir) {

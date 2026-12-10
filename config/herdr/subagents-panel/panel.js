@@ -34,6 +34,7 @@ async function snapshotMode(rootId, width, color) {
 
 
 const HEADER_ROWS = 3;
+const SGR_MOUSE = /^\x1b\[<(\d+);(\d+);(\d+)([Mm])/;
 
 function interactive(tabId) {
   const herdr = require('./herdr');
@@ -477,7 +478,7 @@ function interactive(tabId) {
     let s = buf.toString();
     while (s.length) {
       let m;
-      if ((m = /^\x1b\[<(\d+);(\d+);(\d+)([Mm])/.exec(s))) { // SGR mouse
+      if ((m = SGR_MOUSE.exec(s))) {
         const b = +m[1];
         if (m[4] === 'M') {
           if (b === 64) move(-1, false);
