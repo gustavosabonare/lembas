@@ -1,6 +1,4 @@
 #!/usr/bin/env node
-// Subagents panel for herdr: lists the subagent sessions of every OpenCode pane of a tab, grouped by
-// parent agent.
 // Usage:
 //   panel.js [--tab <tabId>]                     interactive panel (herdr plugin pane `panel`; tab from $PANEL_TAB)
 //   panel.js --snapshot <rootSessionID> [--width N] [--color]   print the tree once (no herdr needed)
@@ -20,9 +18,7 @@ function parseArgs(argv) {
   return out;
 }
 
-// ---------- snapshot mode ----------
 
-// Glyph set: Nerd Font by default; SUBAGENTS_PANEL_ICONS=plain for plain Unicode.
 const G = M.glyphSet(process.env.SUBAGENTS_PANEL_ICONS);
 
 async function snapshotMode(rootId, width, color) {
@@ -36,35 +32,29 @@ async function snapshotMode(rootId, width, color) {
   process.stdout.write(lines.map(fmt).join('\n') + '\n');
 }
 
-// ---------- interactive mode ----------
 
 function interactive(tabId) {
   const herdr = require('./herdr');
   const out = process.stdout;
   const S = {
     self: process.env.HERDR_PANE_ID || null,
-    // One group per OpenCode pane of the tab (parent agent), in herdr's pane order:
-    // pane id -> { paneId, rootId, data (last opencode.snapshot, mutated by live events),
-    //              rows (all subagent rows, flattenTree), error, timer, running, again,
-    //              shownId (session its TUI shows now, from the nav socket; drawn as selected) }
     groups: new Map(),
-    focusedPane: null,         // last focused OpenCode pane (its group header is highlighted)
-    hideInactive: false,       // toggle (h / header button): hide done and failed subagents
-    button: null,              // header toggle button position, from model.renderHeader
+    focusedPane: null,
+    hideInactive: false,
+    button: null,
     selectedId: null,
-    showCursor: false,         // draw the keyboard cursor: after a keyboard move, not after a click
+    showCursor: false,
     scroll: 0,
-    lines: [],                 // last rendered body lines (for click mapping)
-    bodyTop: 3,                // first screen row of the body (1-based)
-    notice: '',                // "No OpenCode in this tab"
+    lines: [],
+    bodyTop: 3,
+    notice: '',
     message: '', messageUntil: 0,
-    conv: null,                // the one conversation pane: {paneId, sessionId, navId}, reused for every subagent
-    navSeq: 0,                 // makes each conversation pane's OPENCODE_NAV_ID unique
-    ownPanes: new Set(),       // conversation panes we opened (ignored for focus tracking)
+    conv: null,
+    navSeq: 0,
+    ownPanes: new Set(),
     opening: false,
   };
 
-  // ----- terminal -----
   const enter = '\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1006h';
   const leave = '\x1b[?1000l\x1b[?1006l\x1b[?25h\x1b[?1049l';
   let restored = false;
@@ -82,14 +72,11 @@ function interactive(tabId) {
 
   const flash = (msg) => { S.message = msg; S.messageUntil = Date.now() + 4000; render(); };
 
-  // ----- render -----
-  // Visible rows of a group: all of them, or only the live ones (and their ancestors) when hiding inactive.
   function groupRows(g) {
     if (!g.data) return [];
     return S.hideInactive ? M.activeRows(g.data, g.rows) : g.rows;
   }
 
-  // Flat list of the visible rows of all groups, each tagged with its group: { session, ..., group }.
   function view() {
     const out = [];
     for (const g of S.groups.values()) for (const r of groupRows(g)) out.push(Object.assign({ group: g }, r));
@@ -150,7 +137,6 @@ function interactive(tabId) {
     out.write('\x1b[H' + frame.slice(0, H).map((l) => M.segsToAnsi(l, W)).join('\r\n'));
   }
 
-  // Re-render often while a subagent runs (spinner), else once a second (live run times).
   function spinning() {
     for (const g of S.groups.values()) {
       if (g.data && g.rows.some((r) => g.data.active.has(r.session.id) && !g.data.blocked.has(r.session.id))) return true;
@@ -158,7 +144,6 @@ function interactive(tabId) {
     return false;
   }
 
-  // ----- OpenCode data -----
   function requestSnapshot(g, delay = 300) {
     if (!g.rootId) return;
     clearTimeout(g.timer);
@@ -168,7 +153,7 @@ function interactive(tabId) {
     if (g.running) { g.again = true; return; }
     g.running = true;
     const rootId = g.rootId;
-    const current = () => rootId === g.rootId && S.groups.get(g.paneId) === g; // ignore results for a root we already left
+    const current = () => rootId === g.rootId && S.groups.get(g.paneId) === g;
     try {
       const data = await oc.snapshot(rootId);
       if (current()) {
@@ -185,7 +170,6 @@ function interactive(tabId) {
   }
   const snapshotAll = (delay) => { for (const g of S.groups.values()) requestSnapshot(g, delay); };
 
-  // Group whose tree contains the session id.
   function groupOf(sid) {
     for (const g of S.groups.values()) if (g.data && g.data.sessions.has(sid)) return g;
     return null;
@@ -235,17 +219,13 @@ function interactive(tabId) {
     render();
   }
 
-  // The SSE stream is volatile: restart it and re-snapshot whenever it ends.
   function startStream() {
     oc.eventStream(onOpencodeEvent, () => setTimeout(() => { startStream(); snapshotAll(0); }, 1000));
   }
 
-  // ----- herdr: the OpenCode panes of the tab (one group each) -----
   const isCandidate = (p) => p && p.tab_id === tabId && p.agent === 'opencode' && p.pane_id !== S.self &&
     !S.ownPanes.has(p.pane_id) && !String(p.label || '').startsWith('subagent');
 
-  // Add or update the group of an OpenCode pane; (re)load its tree when its root session changed.
-  // into: the groups Map to put it in (refreshPanes rebuilds it in pane order).
   function upsertGroup(p, into) {
     into = into || S.groups;
     let g = S.groups.get(p.pane_id);
@@ -269,7 +249,6 @@ function interactive(tabId) {
 
   function setNotice() { S.notice = S.groups.size ? '' : 'No OpenCode in this tab'; }
 
-  // Re-read the pane list: forget closed conversation panes and rebuild the groups in pane order.
   async function refreshPanes() {
     let panes;
     try { panes = await herdr.paneList(); } catch (e) { flash(e.message); return; }
@@ -292,7 +271,6 @@ function interactive(tabId) {
     if (S.conv && S.conv.paneId === id) S.conv = null;
   }
 
-  // Debounced refreshPanes (for events that do not carry the whole pane).
   let refreshTimer = null;
   const refreshSoon = () => { clearTimeout(refreshTimer); refreshTimer = setTimeout(refreshPanes, 200); };
 
@@ -306,7 +284,7 @@ function interactive(tabId) {
         if (S.groups.has(id)) { S.focusedPane = id; render(); return; }
         try {
           const p = await herdr.paneGet(id);
-          if (isCandidate(p)) { S.focusedPane = id; refreshSoon(); } // new OpenCode pane: rebuild in pane order
+          if (isCandidate(p)) { S.focusedPane = id; refreshSoon(); }
         } catch {}
         return;
       }
@@ -314,11 +292,11 @@ function interactive(tabId) {
         const p = d.pane;
         if (!p) { refreshSoon(); return; }
         if (isCandidate(p)) {
-          if (!S.groups.has(p.pane_id)) { refreshSoon(); return; } // new OpenCode pane
+          if (!S.groups.has(p.pane_id)) { refreshSoon(); return; }
           upsertGroup(p);
           if (p.focused) S.focusedPane = p.pane_id;
           render();
-        } else if (S.groups.has(p.pane_id)) { // OpenCode may have left that pane: confirm with the full list
+        } else if (S.groups.has(p.pane_id)) {
           refreshSoon();
         }
         return;
@@ -333,7 +311,6 @@ function interactive(tabId) {
     }
   }
 
-  // ----- actions -----
   const selected = () => view()[selectedIndex()];
 
   function move(delta, keyboard = true) {
@@ -351,8 +328,6 @@ function interactive(tabId) {
     flash(S.hideInactive ? 'Inactive subagents hidden (h to show)' : 'Showing all subagents');
   }
 
-  // Send one request to an OpenCode TUI's nav socket (config/opencode/herdr-context/tui.js).
-  // Resolves the parsed reply, or null when the TUI did not answer.
   function navRequest(socketPath, request) {
     return new Promise((resolve) => {
       const sock = net.connect(socketPath);
@@ -370,28 +345,24 @@ function interactive(tabId) {
       sock.on('close', () => done(null));
     });
   }
-  // Resolves true when the TUI switched to the session.
   const navigate = async (socketPath, sessionId) => {
     const r = await navRequest(socketPath, { sessionID: sessionId });
     return !!(r && r.ok === true);
   };
 
-  // Show the session's conversation in the single conversation pane: reuse it when it is open below
-  // the same parent agent (its TUI switches session through its nav socket), else open it below the
-  // subagent's parent agent pane.
   async function openConversation(row) {
     const session = row.session;
     const parent = row.group.paneId;
     if (S.opening) return;
     S.opening = true;
     try {
-      if (S.conv && S.conv.parent !== parent) { // below another parent agent: move it
+      if (S.conv && S.conv.parent !== parent) {
         await herdr.paneClose(S.conv.paneId).catch(() => {});
         forgetPane(S.conv.paneId);
       }
       const c = S.conv;
       if (c && c.sessionId === session.id) {
-        try { await herdr.pluginPaneFocus(c.paneId); return; } catch { forgetPane(c.paneId); } // gone: open a new one
+        try { await herdr.pluginPaneFocus(c.paneId); return; } catch { forgetPane(c.paneId); }
       }
       if (S.conv) {
         if (await navigate(M.navSocketPath(c.navId, process.env.XDG_RUNTIME_DIR), session.id)) {
@@ -401,12 +372,9 @@ function interactive(tabId) {
           flash('Showing ' + (session.title || session.id));
           return;
         }
-        // TUI not reachable (still starting, or another plugin setup): replace the pane.
         await herdr.paneClose(c.paneId).catch(() => {});
         forgetPane(c.paneId);
       }
-      // The `conversation` entrypoint (conversation.sh) runs `opencode --session $OC_SESSION` in $OC_DIR
-      // with HERDR_PANE_ID/HERDR_ENV removed, so herdr's OpenCode integration stays inactive there.
       const navId = 'conv-' + process.pid + '-' + (++S.navSeq);
       const env = { OC_SESSION: session.id, OPENCODE_NAV_ID: navId };
       if (session.location && session.location.directory) env.OC_DIR = session.location.directory;
@@ -422,8 +390,6 @@ function interactive(tabId) {
     }
   }
 
-  // Make the parent agent's OpenCode TUI (via its nav socket) show the session, or, when it already
-  // shows it, go back to the parent's root session.
   let toggling = false;
   async function toggleInParent(row) {
     if (toggling) return;
@@ -444,8 +410,6 @@ function interactive(tabId) {
     }
   }
 
-  // Ask every parent agent's TUI which session it shows, so the cards follow navigation done in the
-  // TUI itself too. A TUI that does not answer (or an older plugin) shows nothing as selected.
   let polling = false;
   async function pollShown() {
     if (polling || toggling) return;
@@ -469,13 +433,10 @@ function interactive(tabId) {
   async function quit() {
     if (S.conv) await herdr.paneClose(S.conv.paneId).catch(() => {});
     restore();
-    // Close our own pane too; if herdr kills us first that is fine.
     if (S.self) await herdr.paneClose(S.self).catch(() => {});
     process.exit(0);
   }
 
-  // ----- input -----
-  // x, y: 1-based screen column and row of the click.
   function onClick(x, y) {
     const b = S.button;
     if (b && y === b.line + 1 && x - 1 >= b.from && x - 1 < b.to) { toggleInactive(); return; }
@@ -505,7 +466,7 @@ function interactive(tabId) {
       }
       if ((m = /^\x1b(\[|O)([AB])/.exec(s))) { move(m[2] === 'A' ? -1 : 1); s = s.slice(m[0].length); continue; }
       if ((m = /^\x1b\[([56])~/.exec(s))) { move(m[1] === '5' ? -10 : 10); s = s.slice(m[0].length); continue; }
-      if ((m = /^\x1b\[[0-9;]*[A-Za-z~]/.exec(s))) { s = s.slice(m[0].length); continue; } // other escapes
+      if ((m = /^\x1b\[[0-9;]*[A-Za-z~]/.exec(s))) { s = s.slice(m[0].length); continue; }
       const ch = s[0];
       s = s.slice(1);
       if (ch === 'k') move(-1);
@@ -518,21 +479,19 @@ function interactive(tabId) {
   });
   out.on('resize', render);
 
-  // ----- start -----
   render();
   herdr.subscribe(['pane.focused', 'pane.updated', 'pane.closed', 'tab.focused'], (m) => { onHerdrEvent(m).catch(() => {}); }, refreshPanes);
   startStream();
   let lastTick = 0;
-  setInterval(() => {                   // spinner + live run times
+  setInterval(() => {
     const now = Date.now();
     if (spinning() || now - lastTick >= 1000) { lastTick = now; render(); }
   }, 100);
-  setInterval(pollShown, 1000);         // which subagent each parent agent shows
-  setInterval(refreshPanes, 10000);     // reconcile panes we may have missed
-  setInterval(() => snapshotAll(0), 30000); // safety net for missed OpenCode events
+  setInterval(pollShown, 1000);
+  setInterval(refreshPanes, 10000);
+  setInterval(() => snapshotAll(0), 30000);
 }
 
-// ---------- main ----------
 
 const args = parseArgs(process.argv.slice(2));
 const tab = args.tab || process.env.PANEL_TAB || process.env.HERDR_TAB_ID;

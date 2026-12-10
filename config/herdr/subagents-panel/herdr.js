@@ -1,4 +1,3 @@
-// herdr IO: CLI wrapper, one-shot socket requests and the event subscription.
 'use strict';
 
 const net = require('net');
@@ -9,7 +8,6 @@ const { execFile } = require('child_process');
 const HERDR = process.env.HERDR_BIN_PATH || 'herdr';
 const SOCKET = process.env.HERDR_SOCKET_PATH || path.join(os.homedir(), '.config', 'herdr', 'herdr.sock');
 
-// Run `herdr <args>`; resolves stdout parsed as JSON when possible, else the raw text.
 function cli(args) {
   return new Promise((resolve, reject) => {
     execFile(HERDR, args, { timeout: 10000, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
@@ -28,8 +26,6 @@ const paneRename = (id, label) => cli(['pane', 'rename', id, label]);
 const paneLayout = async (id) => ((await cli(['pane', 'layout', '--pane', id])).result || {}).layout || null;
 const pluginPaneFocus = (id) => cli(['plugin', 'pane', 'focus', id]);
 
-// Open one of this plugin's pane entrypoints as a split of `target` (herdr always splits 50/50).
-// env: {KEY: value} passed with --env. Returns the new pane id.
 async function pluginPaneSplit(entrypoint, target, direction, focus, env) {
   const args = ['plugin', 'pane', 'open', '--plugin', PLUGIN_ID, '--entrypoint', entrypoint,
     '--placement', 'split', '--target-pane', target, '--direction', direction, focus ? '--focus' : '--no-focus'];
@@ -41,7 +37,6 @@ async function pluginPaneSplit(entrypoint, target, direction, focus, env) {
   return id;
 }
 
-// One request/response over the socket (for methods the CLI does not expose, e.g. layout.set_split_ratio).
 function request(method, params) {
   return new Promise((resolve, reject) => {
     const sock = net.connect(SOCKET);
@@ -66,8 +61,6 @@ function request(method, params) {
 
 const setSplitRatio = (paneId, splitPath, ratio) => request('layout.set_split_ratio', { pane_id: paneId, path: splitPath, ratio });
 
-// Subscribe to events; reconnects on close. onEvent({event, data}); onReconnect() after every (re)subscribe,
-// so the caller can re-read state that may have changed while disconnected (also used for lost events).
 function subscribe(types, onEvent, onReconnect) {
   let stopped = false;
   let sock = null;
@@ -94,7 +87,7 @@ function subscribe(types, onEvent, onReconnect) {
     });
     const retry = () => { if (!stopped) setTimeout(connect, 1000); };
     sock.on('close', retry);
-    sock.on('error', () => {}); // 'close' follows
+    sock.on('error', () => {});
   };
   connect();
   return { stop() { stopped = true; if (sock) sock.destroy(); } };

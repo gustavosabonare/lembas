@@ -4,7 +4,6 @@
 dir=$(cd "$(dirname "$0")" && pwd)
 node_bin=$(command -v node 2>/dev/null)
 if [ -z "$node_bin" ]; then
-  # Pick the highest vX.Y.Z under ~/.nvm (numeric sort on each part).
   node_bin=$(for n in "$HOME"/.nvm/versions/node/v*/bin/node; do
       [ -x "$n" ] || continue
       v=${n#"$HOME"/.nvm/versions/node/v}; v=${v%%/*}

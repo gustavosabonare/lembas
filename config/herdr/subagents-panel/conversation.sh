@@ -1,8 +1,4 @@
 #!/bin/sh
-# Plugin pane `conversation`: open the subagent session $OC_SESSION in OpenCode, in $OC_DIR if set.
-# HERDR_PANE_ID and HERDR_ENV are removed so herdr's OpenCode integration (and the opencode
-# herdr plugin) stay inactive in this pane. OPENCODE_NAV_ID (set by the panel) passes through, so the
-# herdr-context TUI plugin serves a nav socket the panel uses to switch this pane to another subagent.
 if [ -z "$OC_SESSION" ]; then
   echo "subagents-panel: OC_SESSION is not set" >&2
   exit 2

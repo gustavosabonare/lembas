@@ -1,6 +1,4 @@
 #!/usr/bin/env node
-// Plugin action `toggle`: open the subagents panel on the far right of the tab, or close it
-// (and the conversation panes it opened) when the tab already has one.
 'use strict';
 
 const herdr = require('./herdr');
@@ -8,7 +6,7 @@ const { rightSplitPathOf, rightEdgeSplit } = require('./model');
 
 const PANEL_LABEL = 'subagents';
 const CONVERSATION_PREFIX = 'subagent:';
-const PANEL_SHARE = 0.2; // the panel gets about 20% of the tab width
+const PANEL_SHARE = 0.2;
 
 function context() {
   let ctx = {};
@@ -31,7 +29,6 @@ async function main() {
     return;
   }
 
-  // Open on the far right: split the pane on the tab's right edge, whatever pane is focused.
   const edge = rightEdgeSplit(await herdr.paneLayout(paneId).catch(() => null), PANEL_SHARE) ||
     { paneId, ratio: 1 - PANEL_SHARE };
   const id = await herdr.pluginPaneSplit('panel', edge.paneId, 'right', false, { PANEL_TAB: tabId });
