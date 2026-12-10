@@ -29,6 +29,7 @@ Do nothing on your own initiative. Never check for drift, update or install unle
 | `playbooks/` | Step-by-step instructions for you. |
 | `docs/adr/` | Architecture decision records: why things are done a non-obvious way. |
 | `lib/common.sh` | Shared shell helpers. |
+| `.out-of-scope/` | The owner's notes (for example `research/`). **Out of scope**: do not read, search or use them unless the user explicitly asks. Hidden from search tools by `.ignore`. |
 
 Files are **copied**, never symlinked.
 
