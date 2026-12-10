@@ -50,6 +50,7 @@ herdr integration status | grep opencode   # opencode: current (v13 or newer)
 herdr agent list   # once an OpenCode session has replied, its agent shows a "context" token
 herdr plugin list | grep subagents-panel   # subagents-panel ... enabled
 node ~/.config/herdr/subagents-panel/panel.js --snapshot <root session id> [--color]   # prints the subagent cards once (no herdr needed)
+node scripts/check-palette.js   # run from the repo root: panel colors in model.js match [theme.custom] in config.toml (exit 0)
 ```
 
 Then press `prefix+a` in a tab with an OpenCode pane: the panel opens on the right; press it again (or `q`) to close it.
