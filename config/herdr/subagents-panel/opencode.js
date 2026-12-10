@@ -91,7 +91,7 @@ async function snapshot(rootId) {
 }
 
 const EVENT_TYPES = [
-  'session.created', 'session.renamed', 'session.deleted', 'session.usage.updated',
+  'session.created', 'session.renamed', 'session.deleted', 'session.usage.updated', 'session.model.selected',
   'session.execution.started', 'session.execution.succeeded', 'session.execution.failed', 'session.execution.interrupted',
   'session.tool.input.started', 'session.tool.called', 'session.tool.success', 'session.tool.failed',
   'permission.asked', 'permission.replied', 'form.created', 'form.replied', 'form.cancelled',
