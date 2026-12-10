@@ -33,6 +33,8 @@ async function snapshotMode(rootId, width, color) {
 }
 
 
+const HEADER_ROWS = 3;
+
 function interactive(tabId) {
   const herdr = require('./herdr');
   const out = process.stdout;
@@ -41,17 +43,17 @@ function interactive(tabId) {
     groups: new Map(),
     focusedPane: null,
     hideInactive: false,
-    button: null,
+    headerButton: null,
     selectedId: null,
     showCursor: false,
     scroll: 0,
-    lines: [],
-    bodyTop: 3,
+    bodyLines: [],
+    bodyFirstRow: HEADER_ROWS,
     notice: '',
     message: '', messageUntil: 0,
-    conv: null,
-    navSeq: 0,
-    ownPanes: new Set(),
+    conversation: null,
+    convCounter: 0,
+    conversationPaneIds: new Set(),
     opening: false,
   };
 
@@ -117,19 +119,19 @@ function interactive(tabId) {
     const label = groups.length > 1 ? groups.length + ' agents' : '';
     const frame = M.renderHeader(loaded.length ? counts : null, label, W, G,
       { hideInactive: S.hideInactive, hiddenCount: total - shown });
-    S.button = frame.button;
+    S.headerButton = frame.button;
     const footer = M.renderFooter(W, now < S.messageUntil ? S.message : '');
-    S.bodyTop = frame.length + 1;
+    S.bodyFirstRow = frame.length + 1;
     const bodyH = Math.max(0, H - frame.length - footer.length);
     if (groups.length) {
       const rows = view();
       const sel = selectedIndex(rows);
       if (sel >= 0) S.selectedId = rows[sel].session.id;
-      S.lines = M.renderGroups(blocks, W, now, S.showCursor ? sel : -1, G);
-      S.scroll = M.scrollFor(S.lines, sel, bodyH, S.scroll);
-      for (const l of S.lines.slice(S.scroll, S.scroll + bodyH)) frame.push(l.segs);
+      S.bodyLines = M.renderGroups(blocks, W, now, S.showCursor ? sel : -1, G);
+      S.scroll = M.scrollFor(S.bodyLines, sel, bodyH, S.scroll);
+      for (const l of S.bodyLines.slice(S.scroll, S.scroll + bodyH)) frame.push(l.segs);
     } else {
-      S.lines = [];
+      S.bodyLines = [];
       frame.push(M.noticeLine(S.notice || 'Loading…', W));
     }
     while (frame.length < H - footer.length) frame.push([]);
@@ -224,7 +226,11 @@ function interactive(tabId) {
   }
 
   const isCandidate = (p) => p && p.tab_id === tabId && p.agent === 'opencode' && p.pane_id !== S.self &&
-    !S.ownPanes.has(p.pane_id) && !String(p.label || '').startsWith('subagent');
+    !S.conversationPaneIds.has(p.pane_id) && !String(p.label || '').startsWith('subagent');
+
+  function createConversation(paneId, sessionId, navId, parent) {
+    return { paneId, sessionId, navId, parent };
+  }
 
   function createGroup(paneId) {
     return {
@@ -267,8 +273,8 @@ function interactive(tabId) {
     let panes;
     try { panes = await herdr.paneList(); } catch (e) { flash(e.message); return; }
     const alive = new Set(panes.map((p) => p.pane_id));
-    if (S.conv && !alive.has(S.conv.paneId)) S.conv = null;
-    for (const id of S.ownPanes) if (!alive.has(id)) S.ownPanes.delete(id);
+    if (S.conversation && !alive.has(S.conversation.paneId)) S.conversation = null;
+    for (const id of S.conversationPaneIds) if (!alive.has(id)) S.conversationPaneIds.delete(id);
     const cands = panes.filter(isCandidate);
     const groups = new Map();
     for (const p of cands) upsertGroup(p, groups);
@@ -281,8 +287,8 @@ function interactive(tabId) {
   }
 
   function forgetPane(id) {
-    S.ownPanes.delete(id);
-    if (S.conv && S.conv.paneId === id) S.conv = null;
+    S.conversationPaneIds.delete(id);
+    if (S.conversation && S.conversation.paneId === id) S.conversation = null;
   }
 
   let refreshTimer = null;
@@ -294,7 +300,7 @@ function interactive(tabId) {
     switch (String(msg.event).replace(/_/g, '.')) {
       case 'pane.focused': {
         const id = d.pane_id;
-        if (!id || id === S.self || S.ownPanes.has(id)) return;
+        if (!id || id === S.self || S.conversationPaneIds.has(id)) return;
         if (S.groups.has(id)) { S.focusedPane = id; render(); return; }
         try {
           const p = await herdr.paneGet(id);
@@ -370,15 +376,15 @@ function interactive(tabId) {
     if (S.opening) return;
     S.opening = true;
     try {
-      if (S.conv && S.conv.parent !== parent) {
-        await herdr.paneClose(S.conv.paneId).catch(() => {});
-        forgetPane(S.conv.paneId);
+      if (S.conversation && S.conversation.parent !== parent) {
+        await herdr.paneClose(S.conversation.paneId).catch(() => {});
+        forgetPane(S.conversation.paneId);
       }
-      const c = S.conv;
+      const c = S.conversation;
       if (c && c.sessionId === session.id) {
         try { await herdr.pluginPaneFocus(c.paneId); return; } catch { forgetPane(c.paneId); }
       }
-      if (S.conv) {
+      if (S.conversation) {
         if (await navigate(M.navSocketPath(c.navId, process.env.XDG_RUNTIME_DIR), session.id)) {
           c.sessionId = session.id;
           await herdr.paneRename(c.paneId, 'subagent:' + session.id).catch(() => {});
@@ -389,12 +395,12 @@ function interactive(tabId) {
         await herdr.paneClose(c.paneId).catch(() => {});
         forgetPane(c.paneId);
       }
-      const navId = 'conv-' + process.pid + '-' + (++S.navSeq);
+      const navId = 'conv-' + process.pid + '-' + (++S.convCounter);
       const env = { OC_SESSION: session.id, OPENCODE_NAV_ID: navId };
       if (session.location && session.location.directory) env.OC_DIR = session.location.directory;
       const paneId = await herdr.pluginPaneSplit('conversation', parent, 'down', true, env);
-      S.ownPanes.add(paneId);
-      S.conv = { paneId, sessionId: session.id, navId, parent };
+      S.conversationPaneIds.add(paneId);
+      S.conversation = createConversation(paneId, session.id, navId, parent);
       await herdr.paneRename(paneId, 'subagent:' + session.id).catch(() => {});
       flash('Opened ' + (session.title || session.id));
     } catch (e) {
@@ -445,17 +451,17 @@ function interactive(tabId) {
   }
 
   async function quit() {
-    if (S.conv) await herdr.paneClose(S.conv.paneId).catch(() => {});
+    if (S.conversation) await herdr.paneClose(S.conversation.paneId).catch(() => {});
     restore();
     if (S.self) await herdr.paneClose(S.self).catch(() => {});
     process.exit(0);
   }
 
   function onClick(x, y) {
-    const b = S.button;
+    const b = S.headerButton;
     if (b && y === b.line + 1 && x - 1 >= b.from && x - 1 < b.to) { toggleInactive(); return; }
-    const idx = S.scroll + (y - S.bodyTop);
-    const line = S.lines[idx];
+    const idx = S.scroll + (y - S.bodyFirstRow);
+    const line = S.bodyLines[idx];
     const rows = view();
     if (!line || idx < S.scroll || line.row == null || !rows[line.row]) return;
     S.selectedId = rows[line.row].session.id;
