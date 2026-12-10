@@ -20,6 +20,14 @@ type = "plugin_action"
 command = "subagents-panel.toggle"
 description = "toggle OpenCode subagents panel"
 
+# prefix+t: open the TTT editor in a new tab at the active worktree
+# (herdr plugin ttt.editor, installed with `herdr plugin install`).
+[[keys.command]]
+key = "prefix+t"
+type = "shell"
+command = "herdr plugin pane open --plugin ttt.editor --entrypoint editor"
+description = "open TTT editor"
+
 [theme]
 name = "vesper"
 auto_switch = false
