@@ -45,7 +45,9 @@ function interactive(tabId) {
     parentPane: null,          // OpenCode pane whose tree is shown
     rootId: null,
     data: null,                // last snapshot (see opencode.snapshot), mutated by live events
-    rows: [],
+    rows: [],                  // all subagent rows (flattenTree)
+    hideInactive: false,       // toggle (h / header button): hide done and failed subagents
+    button: null,              // header toggle button position, from model.renderHeader
     selectedId: null,
     scroll: 0,
     lines: [],                 // last rendered body lines (for click mapping)
@@ -76,9 +78,15 @@ function interactive(tabId) {
   const flash = (msg) => { S.message = msg; S.messageUntil = Date.now() + 4000; render(); };
 
   // ----- render -----
+  // Rows on screen: all of them, or only the live ones (and their ancestors) when hiding inactive.
+  function view() {
+    return S.hideInactive && S.data ? M.activeRows(S.data, S.rows) : S.rows;
+  }
+
   function selectedIndex() {
-    const i = S.rows.findIndex((r) => r.session.id === S.selectedId);
-    return i >= 0 ? i : (S.rows.length ? 0 : -1);
+    const rows = view();
+    const i = rows.findIndex((r) => r.session.id === S.selectedId);
+    return i >= 0 ? i : (rows.length ? 0 : -1);
   }
 
   function render() {
@@ -86,19 +94,23 @@ function interactive(tabId) {
     const W = Math.max(10, out.columns || 40);
     const H = Math.max(4, out.rows || 20);
     const now = Date.now();
-    const frame = M.renderHeader(S.data, S.rows, S.parentPane || 'opencode', W, G);
+    const rows = view();
+    const frame = M.renderHeader(S.data, S.rows, S.parentPane || 'opencode', W, G,
+      { hideInactive: S.hideInactive, hiddenCount: S.rows.length - rows.length });
+    S.button = frame.button;
     const footer = M.renderFooter(W, now < S.messageUntil ? S.message : '');
     S.bodyTop = frame.length + 1;
     const bodyH = Math.max(0, H - frame.length - footer.length);
-    if (S.data && S.rows.length) {
+    if (S.data && rows.length) {
       const sel = selectedIndex();
-      if (sel >= 0) S.selectedId = S.rows[sel].session.id;
-      S.lines = M.renderBody(S.data, S.rows, W, now, sel, G);
+      if (sel >= 0) S.selectedId = rows[sel].session.id;
+      S.lines = M.renderBody(S.data, rows, W, now, sel, G);
       S.scroll = M.scrollFor(S.lines, sel, bodyH, S.scroll);
       for (const l of S.lines.slice(S.scroll, S.scroll + bodyH)) frame.push(l.segs);
     } else {
       S.lines = [];
-      frame.push(M.noticeLine(S.notice || (S.data ? 'No subagents yet' : 'Loading…'), W));
+      const text = S.notice || (!S.data ? 'Loading…' : S.rows.length ? 'No active subagents · h shows ' + S.rows.length + ' inactive' : 'No subagents yet');
+      frame.push(M.noticeLine(text, W));
     }
     while (frame.length < H - footer.length) frame.push([]);
     frame.push(...footer);
@@ -259,13 +271,20 @@ function interactive(tabId) {
   }
 
   // ----- actions -----
-  const selected = () => S.rows[selectedIndex()];
+  const selected = () => view()[selectedIndex()];
 
   function move(delta) {
-    if (!S.rows.length) return;
-    const i = Math.min(S.rows.length - 1, Math.max(0, selectedIndex() + delta));
-    S.selectedId = S.rows[i].session.id;
+    const rows = view();
+    if (!rows.length) return;
+    const i = Math.min(rows.length - 1, Math.max(0, selectedIndex() + delta));
+    S.selectedId = rows[i].session.id;
     render();
+  }
+
+  function toggleInactive() {
+    S.hideInactive = !S.hideInactive;
+    S.scroll = 0;
+    flash(S.hideInactive ? 'Inactive subagents hidden (h to show)' : 'Showing all subagents');
   }
 
   // Open the session's conversation in a new pane between the parent pane and the panel (spiral layout).
@@ -327,13 +346,17 @@ function interactive(tabId) {
   }
 
   // ----- input -----
-  function onClick(y) {
+  // x, y: 1-based screen column and row of the click.
+  function onClick(x, y) {
+    const b = S.button;
+    if (b && y === b.line + 1 && x - 1 >= b.from && x - 1 < b.to) { toggleInactive(); return; }
     const idx = S.scroll + (y - S.bodyTop);
     const line = S.lines[idx];
-    if (!line || idx < S.scroll) return;
-    S.selectedId = S.rows[line.row].session.id;
+    const rows = view();
+    if (!line || idx < S.scroll || !rows[line.row]) return;
+    S.selectedId = rows[line.row].session.id;
     render();
-    openConversation(S.rows[line.row].session);
+    openConversation(rows[line.row].session);
   }
 
   process.stdin.on('data', (buf) => {
@@ -345,7 +368,7 @@ function interactive(tabId) {
         if (m[4] === 'M') {
           if (b === 64) move(-1);
           else if (b === 65) move(1);
-          else if (b === 0) onClick(+m[3]);
+          else if (b === 0) onClick(+m[2], +m[3]);
         }
         s = s.slice(m[0].length);
         continue;
@@ -359,6 +382,7 @@ function interactive(tabId) {
       else if (ch === 'j') move(1);
       else if (ch === '\r' || ch === '\n') { const r = selected(); if (r) openConversation(r.session); }
       else if (ch === 'p') { const r = selected(); if (r) showInParent(r.session); }
+      else if (ch === 'h') toggleInactive();
       else if (ch === 'q' || ch === '\x03') { quit(); return; }
     }
   });

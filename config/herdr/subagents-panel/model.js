@@ -160,7 +160,7 @@ function wrap(s, w) {
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 const THEME = {
   accent: hex('#EC5B2B'), accent2: hex('#EE7948'),
-  bg: hex('#141414'), activeRow: hex('#1e1e1e'),
+  bg: hex('#141414'), activeRow: hex('#1e1e1e'), selection: hex('#282828'),
   text: hex('#eeeeee'), muted: hex('#808080'), faint: hex('#4a4a4a'),
   red: hex('#e06c75'), yellow: hex('#e5c07b'), green: hex('#98c379'),
 };
@@ -169,9 +169,13 @@ const THEME = {
 const GLYPHS = {
   nerd: {
     running: '●', blocked: '◆', done: '', failed: '', title: '', ask: '',
+    shown: '󰈈', hidden: '󰈉', // eye / eye-off (inactive toggle)
     spin: ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'],
   },
-  plain: { running: '●', blocked: '◆', done: '✓', failed: '✗', title: '▣', ask: '?', spin: ['◐', '◓', '◑', '◒'] },
+  plain: {
+    running: '●', blocked: '◆', done: '✓', failed: '✗', title: '▣', ask: '?', shown: '◉', hidden: '○',
+    spin: ['◐', '◓', '◑', '◒'],
+  },
 };
 function glyphSet(name) { return GLYPHS[name] || GLYPHS.nerd; }
 
@@ -188,14 +192,56 @@ function countStatuses(state, rows) {
   return counts;
 }
 
-// Header: "<icon> Subagents          <pane>", status count chips, a rule. Returns 3 lines.
-// state may be null (nothing loaded yet): the chips line is then empty.
-function renderHeader(state, rows, paneId, width_, G) {
+const isLive = (status) => status === 'running' || status === 'blocked';
+
+// Rows without the inactive (done/failed) subagents. Ancestors of a live subagent stay, so the
+// nesting still makes sense.
+function activeRows(state, rows) {
+  const byId = new Map(rows.map((r) => [r.session.id, r.session]));
+  const keep = new Set();
+  for (const r of rows) {
+    if (!isLive(sessionStatus(r.session, state))) continue;
+    for (let s = r.session; s && !keep.has(s.id); s = byId.get(s.parentID)) keep.add(s.id);
+  }
+  return rows.filter((r) => keep.has(r.session.id));
+}
+
+// The inactive toggle button (a pill): "<eye> inactive" while shown, "<eye-off> N hidden" while hidden.
+function toggleButton(G, hideInactive, hiddenCount, compact) {
   const T = THEME;
-  const lead = ' ' + G.title + ' ';
-  const pane = truncate(paneId || '', Math.max(0, width_ - width(lead) - width('Subagents') - 2));
-  const gap = Math.max(1, width_ - 1 - width(lead) - width('Subagents') - width(pane));
-  const title = [seg(lead, T.accent), seg('Subagents', T.text, null, true), seg(' '.repeat(gap)), seg(pane, T.muted)];
+  const icon = hideInactive ? G.hidden : G.shown;
+  const label = compact ? '' : hideInactive ? ' ' + hiddenCount + ' hidden' : ' inactive';
+  return [seg(' ' + icon, hideInactive ? T.accent2 : T.muted, T.selection), seg(label + ' ', hideInactive ? T.text : T.muted, T.selection)];
+}
+
+// Header: "<icon> Subagents   [toggle] <pane>", status count chips, a rule. Returns 3 lines plus
+// .button = { line, from, to } (0-based columns, end exclusive) for click mapping, or null.
+// state may be null (nothing loaded yet): no chips and no button then.
+// opts: { hideInactive, hiddenCount }
+function renderHeader(state, rows, paneId, width_, G, opts) {
+  const T = THEME;
+  opts = opts || {};
+  const lead = [seg(' ' + G.title + ' ', T.accent), seg('Subagents', T.text, null, true)];
+  const room = width_ - 1 - segsWidth(lead) - 1; // keep a 1-col gap after the title and at the end
+  const hasButton = !!(state && rows.length);
+  let title = null, button = null;
+  // Widest variant that fits: button + pane, button only, compact button, pane only.
+  const tries = hasButton ? [[false, true], [false, false], [true, false]] : [];
+  for (const [compact, withPane] of tries) {
+    const btn = toggleButton(G, opts.hideInactive, opts.hiddenCount || 0, compact);
+    const pane = withPane && paneId ? [seg(' '), seg(paneId, T.muted)] : [];
+    const right = btn.concat(pane);
+    if (segsWidth(right) > room) continue;
+    const gap = width_ - 1 - segsWidth(lead) - segsWidth(right);
+    const from = segsWidth(lead) + gap;
+    title = lead.concat([seg(' '.repeat(gap))], right);
+    button = { line: 0, from, to: from + segsWidth(btn) };
+    break;
+  }
+  if (!title) {
+    const pane = truncate(paneId || '', Math.max(0, room));
+    title = lead.concat([seg(' '.repeat(Math.max(1, width_ - 1 - segsWidth(lead) - width(pane)))), seg(pane, T.muted)]);
+  }
 
   let chips = [];
   if (state && rows.length) {
@@ -215,7 +261,9 @@ function renderHeader(state, rows, paneId, width_, G) {
     if (segsWidth(chips) > width_ - 1) chips = build(false);
   }
   const rule = [seg(' ' + '─'.repeat(Math.max(0, width_ - 2)), T.faint)];
-  return [title, chips, rule];
+  const lines = [title, chips, rule];
+  lines.button = button;
+  return lines;
 }
 
 // Body: list of { row, segs } (row = index into rows, so clicks and scrolling map back to subagents).
@@ -372,7 +420,7 @@ function navSocketPath(paneId, runtimeDir) {
 
 module.exports = {
   compactNumber, formatDuration, totalTokens, sessionStatus, runTime, summarizeTool, latestToolFromMessages,
-  flattenTree, truncate, wrap, width, renderHeader, renderBody, renderFooter, noticeLine, scrollFor, segsToAnsi, segsToPlain,
+  flattenTree, activeRows, truncate, wrap, width, renderHeader, renderBody, renderFooter, noticeLine, scrollFor, segsToAnsi, segsToPlain,
   glyphSet, THEME,
   nextSplit, evictions, MAX_CONVERSATIONS, navSocketPath, splitIdToPath, rightSplitPathOf,
 };

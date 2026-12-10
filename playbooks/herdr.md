@@ -34,6 +34,7 @@ Then link the subagents panel plugin, once per machine. `install.sh` copies it t
 - `↑`/`↓`, `j`/`k`, mouse wheel: move the selection.
 - Click or `Enter`: open the subagent's conversation (`opencode --session <id>`) in a pane between the parent and the panel, split in a spiral (right, down, right, ...). At most 4 per parent (the oldest is replaced); an already open one is focused.
 - `p`: make the parent OpenCode TUI show the selected session (through the nav socket above).
+- `h` or click the header button (`inactive` / `N hidden`): hide or show the inactive (done and failed) subagents. Ancestors of a running or blocked subagent stay visible. Starts with everything shown; not persisted.
 - `q`: close the panel. Closing it also closes the conversation panes it opened.
 
 Why a plugin pane and not sidebar rows: `docs/adr/0002-opencode-subagents-panel-as-herdr-plugin.md`.
