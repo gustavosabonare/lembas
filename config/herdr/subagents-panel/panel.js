@@ -93,6 +93,8 @@ function interactive(tabId) {
     selectedId: null,
     showCursor: false,
     scroll: 0,
+    follow: true,
+    bodyH: 0,
     bodyLines: [],
     bodyFirstRow: HEADER_ROWS,
     notice: '',
@@ -208,12 +210,14 @@ function interactive(tabId) {
     const footer = M.renderFooter(W, now < S.messageUntil ? S.message : '');
     S.bodyFirstRow = frame.length + 1;
     const bodyH = Math.max(0, H - frame.length - footer.length);
+    S.bodyH = bodyH;
     if (groups.length) {
       const rows = view();
       const sel = selectedIndex(rows);
       if (sel >= 0) S.selectedId = rows[sel].session.id;
       S.bodyLines = M.renderGroups(blocks, W, now, S.showCursor ? sel : -1, G, usageMap());
-      S.scroll = M.scrollFor(S.bodyLines, sel, bodyH, S.scroll);
+      if (S.follow) S.scroll = M.scrollFor(S.bodyLines, sel, bodyH, S.scroll);
+      S.scroll = M.scrollBy(S.bodyLines.length, bodyH, S.scroll, 0);
       for (const l of S.bodyLines.slice(S.scroll, S.scroll + bodyH)) frame.push(l.segs);
     } else {
       S.bodyLines = [];
@@ -344,6 +348,7 @@ function interactive(tabId) {
       again: false,
       shownId: null,
       heading: null,
+      workspaceId: null,
     };
   }
 
@@ -384,7 +389,11 @@ function interactive(tabId) {
     S.mates = new Set(groupMates(workspaces, wsOfTab(tabId)).map((w) => w.workspace_id));
     const entries = selectPanes(panes, workspaces, tabId, baseOk);
     const groups = new Map();
-    for (const e of entries) upsertGroup(e.pane, groups).heading = e.heading;
+    for (const e of entries) {
+      const g = upsertGroup(e.pane, groups);
+      g.heading = e.heading;
+      g.workspaceId = wsOfPane(e.pane);
+    }
     for (const [id, g] of S.groups) if (!groups.has(id)) { clearTimeout(g.timer); clearTimeout(g.usageTimer); }
     S.groups = groups;
     const focused = entries.map((e) => e.pane).find((p) => p.focused);
@@ -448,14 +457,38 @@ function interactive(tabId) {
     const rows = view();
     if (!rows.length) return;
     S.showCursor = keyboard;
+    S.follow = true;
     const i = Math.min(rows.length - 1, Math.max(0, selectedIndex() + delta));
     S.selectedId = rows[i].session.id;
     render();
   }
 
+  function scrollView(delta) {
+    S.follow = false;
+    S.scroll = M.scrollBy(S.bodyLines.length, S.bodyH, S.scroll, delta);
+    render();
+  }
+
+  function step(delta, page) {
+    if (view().length) move(page ? delta * 10 : delta);
+    else scrollView(page ? delta * 10 : delta);
+  }
+
+  const inOtherWorkspace = (g) => !!g.workspaceId && g.workspaceId !== wsOfTab(tabId);
+
+  async function focusParent(g) {
+    try {
+      if (inOtherWorkspace(g)) await herdr.workspaceFocus(g.workspaceId).catch(() => {});
+      await herdr.agentFocus(g.paneId);
+    } catch (e) {
+      flash('focus failed: ' + e.message.split('\n')[0]);
+    }
+  }
+
   function toggleInactive() {
     S.hideInactive = !S.hideInactive;
     S.scroll = 0;
+    S.follow = true;
     flash(S.hideInactive ? 'Inactive subagents hidden (h to show)' : 'Showing all subagents');
   }
 
@@ -491,6 +524,7 @@ function interactive(tabId) {
         await herdr.paneClose(S.conversation.paneId).catch(() => {});
         forgetPane(S.conversation.paneId);
       }
+      if (inOtherWorkspace(row.group)) await herdr.workspaceFocus(row.group.workspaceId).catch(() => {});
       const c = S.conversation;
       if (c && c.sessionId === session.id) {
         try { await herdr.pluginPaneFocus(c.paneId); return; } catch { forgetPane(c.paneId); }
@@ -535,7 +569,11 @@ function interactive(tabId) {
       const r = await navRequest(path, { sessionID: target });
       if (!r) flash('parent TUI not reachable');
       else if (r.ok !== true) flash('parent: ' + (r.error || 'navigation failed'));
-      else { row.group.shownId = target; flash(back ? 'Back to parent' : 'Shown in parent'); }
+      else {
+        row.group.shownId = target;
+        flash(back ? 'Back to parent' : 'Shown in parent');
+        if (inOtherWorkspace(row.group)) await focusParent(row.group);
+      }
     } finally {
       toggling = false;
     }
@@ -571,14 +609,21 @@ function interactive(tabId) {
   function onClick(x, y) {
     const b = S.headerButton;
     if (b && y === b.line + 1 && x - 1 >= b.from && x - 1 < b.to) { toggleInactive(); return; }
-    const idx = S.scroll + (y - S.bodyFirstRow);
-    const line = S.bodyLines[idx];
+    if (y - S.bodyFirstRow >= S.bodyH) return;
+    S.follow = false;
+    const line = M.lineHit(S.bodyLines, S.scroll, S.bodyFirstRow, y);
+    if (!line) return;
     const rows = view();
-    if (!line || idx < S.scroll || !M.belongsToRow(line) || !rows[line.row]) return;
-    S.selectedId = rows[line.row].session.id;
-    S.showCursor = false;
-    render();
-    toggleInParent(rows[line.row]);
+    if (M.belongsToRow(line)) {
+      if (!rows[line.row]) return;
+      S.selectedId = rows[line.row].session.id;
+      S.showCursor = false;
+      render();
+      toggleInParent(rows[line.row]);
+    } else if (line.card != null) {
+      const g = [...S.groups.values()][line.card];
+      if (g) focusParent(g);
+    }
   }
 
   process.stdin.on('data', (buf) => {
@@ -588,20 +633,20 @@ function interactive(tabId) {
       if ((m = SGR_MOUSE.exec(s))) {
         const b = +m[1];
         if (m[4] === 'M') {
-          if (b === 64) move(-1, false);
-          else if (b === 65) move(1, false);
+          if (b === 64) scrollView(-3);
+          else if (b === 65) scrollView(3);
           else if (b === 0) onClick(+m[2], +m[3]);
         }
         s = s.slice(m[0].length);
         continue;
       }
-      if ((m = /^\x1b(\[|O)([AB])/.exec(s))) { move(m[2] === 'A' ? -1 : 1); s = s.slice(m[0].length); continue; }
-      if ((m = /^\x1b\[([56])~/.exec(s))) { move(m[1] === '5' ? -10 : 10); s = s.slice(m[0].length); continue; }
+      if ((m = /^\x1b(\[|O)([AB])/.exec(s))) { step(m[2] === 'A' ? -1 : 1, false); s = s.slice(m[0].length); continue; }
+      if ((m = /^\x1b\[([56])~/.exec(s))) { step(m[1] === '5' ? -1 : 1, true); s = s.slice(m[0].length); continue; }
       if ((m = /^\x1b\[[0-9;]*[A-Za-z~]/.exec(s))) { s = s.slice(m[0].length); continue; }
       const ch = s[0];
       s = s.slice(1);
-      if (ch === 'k') move(-1);
-      else if (ch === 'j') move(1);
+      if (ch === 'k') step(-1, false);
+      else if (ch === 'j') step(1, false);
       else if (ch === '\r' || ch === '\n') { const r = selected(); if (r) toggleInParent(r); }
       else if (ch === 'p') { const r = selected(); if (r) openConversation(r); }
       else if (ch === 'h') toggleInactive();

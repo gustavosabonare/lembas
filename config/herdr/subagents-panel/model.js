@@ -470,7 +470,9 @@ function renderGroups(groups, width_, now, selected, G, usages) {
   groups.forEach((g, i) => {
     if (i) lines.push(chromeLine([]));
     if (g.heading) lines.push(chromeLine([seg(' ╌ ' + truncate(g.heading, width_ - 4), THEME.muted)]));
-    lines.push(...renderGroupCard(g, width_, now, selected, G, offset, usages));
+    const card = renderGroupCard(g, width_, now, selected, G, offset, usages);
+    card.forEach((l) => { l.card = i; });
+    lines.push(...card);
     if (g.data) offset += g.rows.length;
   });
   return lines;
@@ -512,6 +514,15 @@ function scrollFor(lines, selected, height, prevOffset) {
   if (top < off) off = top;
   if (bottom >= off + height) off = Math.min(first, bottom - height + 1);
   return Math.max(0, off);
+}
+
+function scrollBy(total, height, offset, delta) {
+  return Math.min(Math.max(0, total - height), Math.max(0, offset + delta));
+}
+
+function lineHit(lines, scroll, bodyFirstRow, y) {
+  const i = scroll + (y - bodyFirstRow);
+  return i < scroll || i >= lines.length ? undefined : lines[i];
 }
 
 function segsToAnsi(segs, width_) {
@@ -575,7 +586,7 @@ function navSocketPath(paneId, runtimeDir) {
 
 module.exports = {
   compactNumber, formatDuration, totalTokens, sessionStatus, runTime, summarizeTool, latestToolFromMessages,
-  flattenTree, activeRows, countStatuses, truncate, wrap, width, renderHeader, renderBody, renderGroups, renderFooter, noticeLine, scrollFor, segsToAnsi, segsToPlain,
+  flattenTree, activeRows, countStatuses, truncate, wrap, width, renderHeader, renderBody, renderGroups, renderFooter, noticeLine, scrollFor, scrollBy, lineHit, segsToAnsi, segsToPlain,
   contextBar, contextLine, belongsToRow, glyphSet, THEME,
   navSocketPath, rightEdgeSplit, splitIdToPath, rightSplitPathOf,
 };

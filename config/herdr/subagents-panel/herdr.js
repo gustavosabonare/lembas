@@ -26,6 +26,8 @@ const paneClose = (id) => cli(['pane', 'close', id]);
 const paneRename = (id, label) => cli(['pane', 'rename', id, label]);
 const paneLayout = async (id) => ((await cli(['pane', 'layout', '--pane', id])).result || {}).layout || null;
 const pluginPaneFocus = (id) => cli(['plugin', 'pane', 'focus', id]);
+const workspaceFocus = (id) => cli(['workspace', 'focus', id]);
+const agentFocus = (target) => cli(['agent', 'focus', target]);
 
 async function pluginPaneSplit(entrypoint, target, direction, { focus = false, env = {} } = {}) {
   const args = ['plugin', 'pane', 'open', '--plugin', PLUGIN_ID, '--entrypoint', entrypoint,
@@ -96,5 +98,5 @@ function subscribe(types, onEvent, onReconnect) {
 
 module.exports = {
   HERDR, SOCKET, PLUGIN_ID, cli, request, subscribe,
-  paneList, workspaceList, paneGet, paneClose, paneRename, paneLayout, pluginPaneFocus, pluginPaneSplit, setSplitRatio,
+  paneList, workspaceList, paneGet, paneClose, paneRename, paneLayout, pluginPaneFocus, pluginPaneSplit, setSplitRatio, workspaceFocus, agentFocus,
 };
