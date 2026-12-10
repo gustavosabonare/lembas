@@ -9,10 +9,10 @@ config/opencode/cli.json        ~/.config/opencode/cli.json
 config/opencode/opencode.jsonc  ~/.config/opencode/opencode.jsonc
 config/opencode/mcp-browser.sh  ~/.config/opencode/mcp-browser.sh
 config/opencode/herdr-context/  ~/.config/opencode/herdr-context/
-config/opencode/agents/         ~/.config/opencode/agents/
 config/herdr/config.toml        ~/.config/herdr/config.toml
 config/herdr/subagents-panel/   ~/.config/herdr/subagents-panel/
 
 # Agent skills (own + third-party), copied as files. The lock records where third-party ones came from.
 skills/                          ~/.agents/skills/
+agents/                          ~/.config/opencode/agents/
 config/agents/skill-lock.json    ~/.agents/.skill-lock.json

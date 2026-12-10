@@ -26,6 +26,7 @@ Do nothing on your own initiative. Never check for drift, update or install unle
 | `manifest` | `<repo path>  <machine path>` pairs, one per line. An entry ending in `/` is a whole directory. |
 | `config/` | Files copied by the manifest, grouped by tool. |
 | `skills/` | Agent skills, copied to `~/.agents/skills/`. Own and third-party skills are both kept as files; origins of third-party ones are in `config/agents/skill-lock.json`. |
+| `agents/` | opencode subagents (Markdown files with frontmatter), copied to `~/.config/opencode/agents/`. |
 | `playbooks/` | Step-by-step instructions for you. |
 | `docs/adr/` | Architecture decision records: why things are done a non-obvious way. |
 | `lib/common.sh` | Shared shell helpers. |

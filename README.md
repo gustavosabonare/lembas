@@ -51,7 +51,7 @@ Without an agent (servers, no login), the scripts work on their own:
 | herdr | `config/herdr/config.toml` | `~/.config/herdr/config.toml` |
 | herdr subagents panel plugin (`prefix+a`) | `config/herdr/subagents-panel/` | `~/.config/herdr/subagents-panel/` |
 | opencode TUI plugin for herdr (`$context`, nav socket) | `config/opencode/herdr-context/` | `~/.config/opencode/herdr-context/` |
-| opencode subagents (`comment-sicko`) | `config/opencode/agents/` | `~/.config/opencode/agents/` |
+| opencode subagents (`comment-sicko`) | `agents/` | `~/.config/opencode/agents/` |
 | agent skills (18) | `skills/` | `~/.agents/skills/` |
 | skill origins (third-party) | `config/agents/skill-lock.json` | `~/.agents/.skill-lock.json` |
 
