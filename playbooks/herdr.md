@@ -27,7 +27,7 @@ The repo adds its own OpenCode TUI plugin, `config/opencode/herdr-context/` (reg
 
 Then link the subagents panel plugin, once per machine. `install.sh` copies it to `~/.config/herdr/subagents-panel/`, but herdr only loads it after it is registered in `~/.config/herdr/plugins.json` (machine state, not tracked). Skip if `herdr plugin list` already shows `subagents-panel`; otherwise run `herdr plugin link ~/.config/herdr/subagents-panel`. Needs Node (`playbooks/node-nvm.md`); `run-node.sh` finds it on `PATH` or under `~/.nvm`.
 
-Then install the TTT editor plugin, once per machine (skip if `herdr plugin list` already shows `ttt.editor`): ask the user to confirm, then `herdr plugin install eugenioenko/ttt/herdr-plugin --yes`. Its build step downloads the `ttt` binary to `~/.local/bin`. `prefix+t` (in `config/herdr/config.toml`) opens it in a new tab at the active worktree. Needs herdr 0.7.0 or newer. Verify with `ttt --version` (reference: v1.14.0).
+Then install the TTT editor plugin, once per machine (skip if `herdr plugin list` already shows `ttt.editor`): ask the user to confirm, then `herdr plugin install eugenioenko/ttt/herdr-plugin --yes`. Its build step downloads the `ttt` binary to `~/.local/bin`. `prefix+t` (in `config/herdr/config.toml`) opens it in a new tab at the active worktree. Needs herdr 0.7.0 or newer. The binding is a `plugin_action` (`ttt.editor.open`), not `type = "shell"`: herdr runs shell bindings with `/bin/sh -lc`, which dies on WSL when `/etc/profile` hits the Windows `PATH` (`export: (x86)/Common: bad variable name`), so such bindings do nothing there. Verify with `ttt --version` (reference: v1.14.0).
 
 ### Subagents panel
 

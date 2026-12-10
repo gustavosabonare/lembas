@@ -24,8 +24,8 @@ description = "toggle OpenCode subagents panel"
 # (herdr plugin ttt.editor, installed with `herdr plugin install`).
 [[keys.command]]
 key = "prefix+t"
-type = "shell"
-command = "herdr plugin pane open --plugin ttt.editor --entrypoint editor"
+type = "plugin_action"
+command = "ttt.editor.open"
 description = "open TTT editor"
 
 [theme]
