@@ -47,7 +47,7 @@ function interactive(tabId) {
     self: process.env.HERDR_PANE_ID || null,
     groups: new Map(),
     focusedPane: null,
-    hideInactive: false,
+    hideInactive: true,
     headerButton: null,
     selectedId: null,
     showCursor: false,

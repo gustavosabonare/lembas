@@ -36,7 +36,7 @@ Then install the TTT editor plugin, once per machine (skip if `herdr plugin list
 - `↑`/`↓`, `j`/`k`, mouse wheel: move the selection.
 - Click or `Enter`: make the subagent's parent OpenCode TUI show it, through the parent's nav socket (served by `config/opencode/herdr-context/`). Clicking it again while the parent shows it brings the parent back to its root session (the panel asks the TUI which session it shows with `{"current":true}`).
 - `p`: open the subagent's conversation (`opencode --session <id>`) in a single conversation pane, opened below the parent agent's pane. Selecting another subagent of the same parent reuses that pane: its OpenCode TUI switches to the new session through a nav socket named by `OPENCODE_NAV_ID`; if the TUI does not answer, the pane is closed and reopened. A subagent of another parent closes it and opens a new one below that parent.
-- `h` or click the header button (`inactive` / `N hidden`): hide or show the inactive (done and failed) subagents. Ancestors of a running or blocked subagent stay visible. Starts with everything shown; not persisted.
+- `h` or click the header button (`inactive` / `N hidden`): hide or show the inactive (done and failed) subagents. Ancestors of a running or blocked subagent stay visible. Inactive subagents start hidden; this is not persisted.
 - `q`: close the panel. Closing it also closes the conversation panes it opened.
 
 Why a plugin pane and not sidebar rows: `docs/adr/0002-opencode-subagents-panel-as-herdr-plugin.md`.
