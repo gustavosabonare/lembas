@@ -466,7 +466,7 @@ function interactive(tabId) {
     const idx = S.scroll + (y - S.bodyFirstRow);
     const line = S.bodyLines[idx];
     const rows = view();
-    if (!line || idx < S.scroll || line.row == null || !rows[line.row]) return;
+    if (!line || idx < S.scroll || !M.belongsToRow(line) || !rows[line.row]) return;
     S.selectedId = rows[line.row].session.id;
     S.showCursor = false;
     render();

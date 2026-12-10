@@ -162,6 +162,9 @@ const STATUS_COLOR = { running: THEME.accent2, blocked: THEME.yellow, done: THEM
 const SPIN_MS = 100;
 
 const seg = (text, fg, bg, bold) => ({ text, fg: fg || null, bg: bg || null, bold: !!bold });
+const cardLine = (rowIndex, segs) => ({ row: rowIndex, segs });
+const chromeLine = (segs) => ({ row: null, segs });
+const belongsToRow = (line) => line.row != null;
 const segsWidth = (segs) => segs.reduce((a, g) => a + width(g.text), 0);
 const TOP_LEFT_CAP = '╭─ ';
 const CARD_TOP_RIGHT_CAP = ' ╮';
@@ -275,7 +278,7 @@ function renderBody(state, rows, width_, now, selected, G, offset, shownId) {
     const inner = cw - BODY_FRAME;
     const pad = [seg(CARD_MARGIN + ' '.repeat(indent))];
     const edge = (t) => seg(t, border, bg);
-    const push = (segs) => lines.push({ row: idx, segs: pad.concat(segs) });
+    const push = (segs) => lines.push(cardLine(idx, pad.concat(segs)));
 
     const time = formatDuration(runTime(s, live, now));
     const tok = compactNumber(totalTokens(s.tokens));
@@ -325,23 +328,24 @@ function renderGroupCard(g, width_, now, selected, G, offset) {
   const inner = betweenWalls - 2 * width(GROUP_TEXT_GAP);
   const edge = (t) => seg(t, border);
   const lines = [];
-  const wrapLine = (row, segs) => {
-    const pad = Math.max(0, betweenWalls - segsWidth(segs));
-    lines.push({ row, segs: [seg(CARD_MARGIN), edge(WALL), ...segs, seg(' '.repeat(pad)), edge(WALL)] });
+  const wrapLine = (line) => {
+    const pad = Math.max(0, betweenWalls - segsWidth(line.segs));
+    const segs = [seg(CARD_MARGIN), edge(WALL), ...line.segs, seg(' '.repeat(pad)), edge(WALL)];
+    lines.push(belongsToRow(line) ? cardLine(line.row, segs) : chromeLine(segs));
   };
 
   const agent = truncate(g.agent || 'opencode', Math.max(1, cw - GROUP_TOP_FIXED - MIN_FILL - width(glyph)));
   const fill = '─'.repeat(Math.max(MIN_FILL, cw - GROUP_TOP_FIXED - width(glyph) - width(agent)));
-  lines.push({ row: null, segs: [seg(CARD_MARGIN), edge(TOP_LEFT_CAP), seg(glyph + GLYPH_GAP, st === 'idle' ? T.muted : STATUS_COLOR[st]),
-    seg(agent, g.focused ? T.accent : T.text, null, true), edge(FILL_GAP + fill + GROUP_TOP_RIGHT_CAP)] });
-  if (g.title) wrapLine(null, [seg(GROUP_TEXT_GAP), seg(truncate(g.title, inner), T.muted)]);
+  lines.push(chromeLine([seg(CARD_MARGIN), edge(TOP_LEFT_CAP), seg(glyph + GLYPH_GAP, st === 'idle' ? T.muted : STATUS_COLOR[st]),
+    seg(agent, g.focused ? T.accent : T.text, null, true), edge(FILL_GAP + fill + GROUP_TOP_RIGHT_CAP)]));
+  if (g.title) wrapLine(chromeLine([seg(GROUP_TEXT_GAP), seg(truncate(g.title, inner), T.muted)]));
 
   if (g.data && g.rows.length) {
-    for (const l of renderBody(g.data, g.rows, betweenWalls, now, selected, G, offset, g.shownId)) wrapLine(l.row, l.segs);
+    for (const l of renderBody(g.data, g.rows, betweenWalls, now, selected, G, offset, g.shownId)) wrapLine(l);
   } else {
-    wrapLine(null, [seg(GROUP_TEXT_GAP), seg(truncate(g.notice || 'No subagents yet', inner), T.muted)]);
+    wrapLine(chromeLine([seg(GROUP_TEXT_GAP), seg(truncate(g.notice || 'No subagents yet', inner), T.muted)]));
   }
-  lines.push({ row: null, segs: [seg(CARD_MARGIN), edge(BOTTOM_LEFT_CAP + '─'.repeat(Math.max(0, cw - BOTTOM_FIXED)) + BOTTOM_RIGHT_CAP)] });
+  lines.push(chromeLine([seg(CARD_MARGIN), edge(BOTTOM_LEFT_CAP + '─'.repeat(Math.max(0, cw - BOTTOM_FIXED)) + BOTTOM_RIGHT_CAP)]));
   return lines;
 }
 
@@ -349,7 +353,7 @@ function renderGroups(groups, width_, now, selected, G) {
   const lines = [];
   let offset = 0;
   groups.forEach((g, i) => {
-    if (i) lines.push({ row: null, segs: [] });
+    if (i) lines.push(chromeLine([]));
     lines.push(...renderGroupCard(g, width_, now, selected, G, offset));
     if (g.data) offset += g.rows.length;
   });
@@ -380,10 +384,10 @@ function noticeLine(text, width_) { return [seg(' ' + truncate(text, width_ - 1)
 function scrollFor(lines, selected, height, prevOffset) {
   if (height <= 0 || selected < 0) return 0;
   let first = -1, last = -1;
-  lines.forEach((l, i) => { if (l.row === selected) { if (first < 0) first = i; last = i; } });
+  lines.forEach((l, i) => { if (belongsToRow(l) && l.row === selected) { if (first < 0) first = i; last = i; } });
   let off = Math.min(prevOffset || 0, Math.max(0, lines.length - height));
   if (first < 0) return off;
-  if (first > 0 && lines[first - 1].row == null && last - first + 1 < height) first--;
+  if (first > 0 && !belongsToRow(lines[first - 1]) && last - first + 1 < height) first--;
   if (first < off) off = first;
   if (last >= off + height) off = Math.min(first, last - height + 1);
   return Math.max(0, off);
@@ -448,6 +452,6 @@ function navSocketPath(paneId, runtimeDir) {
 module.exports = {
   compactNumber, formatDuration, totalTokens, sessionStatus, runTime, summarizeTool, latestToolFromMessages,
   flattenTree, activeRows, countStatuses, truncate, wrap, width, renderHeader, renderBody, renderGroups, renderFooter, noticeLine, scrollFor, segsToAnsi, segsToPlain,
-  glyphSet, THEME,
+  belongsToRow, glyphSet, THEME,
   navSocketPath, rightEdgeSplit, splitIdToPath, rightSplitPathOf,
 };
