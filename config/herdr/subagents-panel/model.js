@@ -252,9 +252,7 @@ function renderHeader(counts, label, width_, G, opts) {
     if (segsWidth(chips) > width_ - 1) chips = build(false);
   }
   const rule = [seg(' ' + '─'.repeat(Math.max(0, width_ - 2)), T.faint)];
-  const lines = [title, chips, rule];
-  lines.button = button;
-  return lines;
+  return { lines: [title, chips, rule], button };
 }
 
 function renderBody(state, rows, width_, now, selected, G, offset, shownId) {

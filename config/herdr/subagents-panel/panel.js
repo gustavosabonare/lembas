@@ -25,7 +25,7 @@ async function snapshotMode(rootId, width, color) {
   const data = await oc.snapshot(rootId);
   const rows = M.flattenTree(data.sessions, rootId);
   const now = Date.now();
-  const lines = M.renderHeader(M.countStatuses(data, rows), '', width, G);
+  const lines = M.renderHeader(M.countStatuses(data, rows), '', width, G).lines.slice();
   const group = { agent: data.root && data.root.agent, title: data.root && data.root.title, data, rows, notice: 'No subagents' };
   for (const l of M.renderGroups([group], width, now, -1, G)) lines.push(l.segs);
   const fmt = color ? (l) => M.segsToAnsi(l, width) : (l) => M.segsToPlain(l).replace(/\s+$/, '');
@@ -117,9 +117,10 @@ function interactive(tabId) {
       };
     });
     const label = groups.length > 1 ? groups.length + ' agents' : '';
-    const frame = M.renderHeader(loaded.length ? counts : null, label, W, G,
+    const header = M.renderHeader(loaded.length ? counts : null, label, W, G,
       { hideInactive: S.hideInactive, hiddenCount: total - shown });
-    S.headerButton = frame.button;
+    const frame = header.lines.slice();
+    S.headerButton = header.button;
     const footer = M.renderFooter(W, now < S.messageUntil ? S.message : '');
     S.bodyFirstRow = frame.length + 1;
     const bodyH = Math.max(0, H - frame.length - footer.length);
