@@ -435,8 +435,9 @@ function rightEdgeSplit(layout, share) {
   if (!panes.length) return null;
   const right = (p) => p.rect.x + p.rect.width;
   const edge = Math.max(...panes.map(right));
-  const pane = panes.filter((p) => right(p) === edge)
-    .sort((a, b) => b.rect.height - a.rect.height || a.rect.y - b.rect.y)[0];
+  const touchesRightEdge = (p) => right(p) === edge;
+  const tallestThenTopmost = (a, b) => b.rect.height - a.rect.height || a.rect.y - b.rect.y;
+  const pane = panes.filter(touchesRightEdge).sort(tallestThenTopmost)[0];
   const total = (layout.area && layout.area.width) || edge;
   const ratio = 1 - (share * total) / pane.rect.width;
   return { paneId: pane.pane_id, ratio: Math.min(0.85, Math.max(0.3, ratio)) };
