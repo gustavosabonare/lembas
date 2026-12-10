@@ -219,6 +219,7 @@ const INDENT_STEP = 2;
 const GROUP_TEXT_GAP = ' ';
 const BAR_CELL = '▬';
 const CONTEXT_CAP = 300000;
+const MIN_BAR_WITH_TOKENS = 6;
 const BAR_KEYS = ['defs', 'skills', 'mcp', 'context', 'unattributed'];
 
 function countStatuses(state, rows, into) {
@@ -353,6 +354,18 @@ function contextBar(usage, width_) {
   return segs;
 }
 
+function contextLine(usage, width_) {
+  if (!usage) return [];
+  const win = usage.window || {};
+  const used = win.measured > 0 ? win.measured : (usage.estimatedTotal || 0);
+  const label = compactNumber(used);
+  const barW = Math.floor(width_) - 1 - width(label);
+  if (used > 0 && barW >= MIN_BAR_WITH_TOKENS) {
+    return [...contextBar(usage, barW), seg(' '), seg(label, THEME.muted)];
+  }
+  return contextBar(usage, width_);
+}
+
 function renderBody(state, rows, width_, now, selected, G, offset, shownId, usages) {
   offset = offset || 0;
   G = G || GLYPHS.nerd;
@@ -412,7 +425,7 @@ function renderBody(state, rows, width_, now, selected, G, offset, shownId, usag
       const act = blocked ? 'waiting for permission/answer' : (summarizeTool(state.activity.get(s.id)) || 'working…');
       body([seg(lead + ' ', blocked ? T.yellow : T.accent2, bg), seg(truncate(act, inner - width(lead) - 1), blocked ? T.yellow : T.muted, bg)]);
     }
-    const bar = contextBar(usages && usages.get(s.id), inner);
+    const bar = contextLine(usages && usages.get(s.id), inner);
     if (bar.length) body(bar.map((g) => seg(g.text, g.fg, bg, g.bold)));
     push([edge(BOTTOM_LEFT_CAP + '─'.repeat(Math.max(0, cw - BOTTOM_FIXED)) + BOTTOM_RIGHT_CAP)]);
   });
@@ -451,7 +464,7 @@ function renderGroupCard(g, width_, now, selected, G, offset, usages) {
   lines.push(chromeLine([seg(CARD_MARGIN), edge(TOP_LEFT_CAP), seg(glyph + GLYPH_GAP, st === 'idle' ? T.muted : STATUS_COLOR[st]),
     seg(agent, g.focused ? T.accent : T.text, null, true), edge(FILL_GAP + fill), ...(chip ? chip.segs : []), edge(GROUP_TOP_RIGHT_CAP)]));
   if (g.title) wrapLine(chromeLine([seg(GROUP_TEXT_GAP), seg(truncate(g.title, inner), T.muted)]));
-  const rootBar = contextBar(usages && g.data && usages.get(g.data.rootId), inner);
+  const rootBar = contextLine(usages && g.data && usages.get(g.data.rootId), inner);
   if (rootBar.length) wrapLine(chromeLine([seg(GROUP_TEXT_GAP), ...rootBar]));
 
   if (g.data && g.rows.length) {
@@ -569,6 +582,6 @@ function navSocketPath(paneId, runtimeDir) {
 module.exports = {
   compactNumber, formatDuration, totalTokens, sessionStatus, runTime, summarizeTool, latestToolFromMessages,
   flattenTree, activeRows, countStatuses, truncate, wrap, width, renderHeader, renderBody, renderGroups, renderFooter, noticeLine, scrollFor, segsToAnsi, segsToPlain,
-  contextBar, belongsToRow, glyphSet, THEME,
+  contextBar, contextLine, belongsToRow, glyphSet, THEME,
   navSocketPath, rightEdgeSplit, splitIdToPath, rightSplitPathOf,
 };
