@@ -143,6 +143,8 @@ const THEME = {
   bg: hex('#141414'), activeRow: hex('#1e1e1e'), selection: hex('#282828'),
   text: hex('#eeeeee'), muted: hex('#808080'), faint: hex('#4a4a4a'),
   red: hex('#e06c75'), yellow: hex('#e5c07b'), green: hex('#98c379'),
+  defs: hex('#8b5cf6'), skills: hex('#ee7948'), mcp: hex('#2dd4bf'),
+  context: hex('#61afef'), unattributed: hex('#808080'), free: hex('#3a3a3a'), overflow: hex('#e06c75'),
 };
 
 const GLYPHS = {
@@ -188,6 +190,9 @@ const MIN_GROUP_WIDTH = 10;
 const MIN_INDENTED_CARD_WIDTH = 16;
 const INDENT_STEP = 2;
 const GROUP_TEXT_GAP = ' ';
+const BAR_CELL = '▬';
+const CONTEXT_CAP = 300000;
+const BAR_KEYS = ['defs', 'skills', 'mcp', 'context', 'unattributed'];
 
 function countStatuses(state, rows, into) {
   const counts = into || { running: 0, blocked: 0, done: 0, failed: 0 };
@@ -259,7 +264,69 @@ function renderHeader(counts, label, width_, G, opts) {
   return { lines: [title, chips, rule], button };
 }
 
-function renderBody(state, rows, width_, now, selected, G, offset, shownId) {
+function bucketTokens(usage) {
+  const out = {};
+  for (const b of (usage && usage.buckets) || []) {
+    if (!b || !b.id) continue;
+    out[b.id] = (out[b.id] || 0) + (b.tokens || 0);
+  }
+  return out;
+}
+
+function allocateSegmentCells(parts, cells) {
+  const out = new Array(parts.length).fill(0);
+  const total = parts.reduce((a, p) => a + p.tokens, 0);
+  if (!parts.length || cells <= 0 || !(total > 0)) return out;
+  const allocateByLargestRemainder = (room, atLeastOne) => {
+    const quotas = parts.map((p) => (p.tokens / total) * room);
+    const base = quotas.map(Math.floor);
+    let left = room - base.reduce((a, v) => a + v, 0);
+    const order = quotas.map((q, i) => ({ i, r: q - base[i] })).sort((a, b) => b.r - a.r || a.i - b.i);
+    for (let k = 0; left > 0; k++, left--) base[order[k % order.length].i]++;
+    return base.map((n, i) => n + atLeastOne[i]);
+  };
+  const atLeastOne = parts.map((p) => (p.atLeastOne && p.tokens > 0 ? 1 : 0));
+  const reserved = atLeastOne.reduce((a, v) => a + v, 0);
+  if (reserved > cells) return allocateByLargestRemainder(cells, new Array(parts.length).fill(0));
+  return allocateByLargestRemainder(cells - reserved, atLeastOne);
+}
+
+function contextBar(usage, width_) {
+  const w = Math.floor(width_);
+  if (!usage || !(w > 0)) return [];
+  const span = w;
+  const b = bucketTokens(usage);
+  const win = usage.window || {};
+  const measured = win.measured || 0;
+  const limit = win.limit || 0;
+  const cap = limit > 0 ? Math.min(CONTEXT_CAP, limit) : CONTEXT_CAP;
+  const used = measured > 0 ? measured : (usage.estimatedTotal || 0);
+  const bucketSum = Object.values(b).reduce((a, n) => a + n, 0);
+  const scale = used > 0 && bucketSum > used ? used / bucketSum : 1;
+  const tokens = {
+    defs: ((b.baseline || 0) + (b.cm_catalog || 0) + (b.agents_local || 0) + (b.agents_global || 0)) * scale,
+    skills: (b.skills || 0) * scale,
+    mcp: (b.mcp || 0) * scale,
+    context: ((b.chat || 0) + (b.reasoning || 0) + (b.shell || 0) + (b.files || 0) + (b.codemode || 0) +
+      (b.agents || 0) + (b.media || 0) + (b.compaction || 0) + (b.notices || 0)) * scale,
+    unattributed: measured > 0 ? Math.max(0, measured - bucketSum) : 0,
+  };
+  const overflow = Math.max(0, used - cap);
+  const overCells = overflow > 0 ? Math.min(span, Math.max(1, Math.round((overflow / cap) * span))) : 0;
+  const fillW = span - overCells;
+  const parts = BAR_KEYS.filter((k) => tokens[k] > 0).map((k) => ({ key: k, tokens: tokens[k], atLeastOne: true }));
+  const free = Math.max(0, cap - Math.min(used, cap));
+  if (free > 0 || !parts.length) parts.push({ key: 'free', tokens: free });
+  const cells = allocateSegmentCells(parts, fillW);
+  const segs = [];
+  parts.forEach((p, i) => {
+    if (cells[i] > 0) segs.push(seg(BAR_CELL.repeat(cells[i]), THEME[p.key], null, true));
+  });
+  if (overCells > 0) segs.push(seg(BAR_CELL.repeat(overCells), THEME.overflow, null, true));
+  return segs;
+}
+
+function renderBody(state, rows, width_, now, selected, G, offset, shownId, usages) {
   offset = offset || 0;
   G = G || GLYPHS.nerd;
   const T = THEME;
@@ -307,6 +374,8 @@ function renderBody(state, rows, width_, now, selected, G, offset, shownId) {
       const act = blocked ? 'waiting for permission/answer' : (summarizeTool(state.activity.get(s.id)) || 'working…');
       body([seg(lead + ' ', blocked ? T.yellow : T.accent2, bg), seg(truncate(act, inner - width(lead) - 1), blocked ? T.yellow : T.muted, bg)]);
     }
+    const bar = contextBar(usages && usages.get(s.id), inner);
+    if (bar.length) body(bar.map((g) => seg(g.text, g.fg, bg, g.bold)));
     push([edge(BOTTOM_LEFT_CAP + '─'.repeat(Math.max(0, cw - BOTTOM_FIXED)) + BOTTOM_RIGHT_CAP)]);
   });
   return lines;
@@ -319,7 +388,7 @@ function rootStatus(state) {
   return state.active.has(root.id) ? 'running' : 'idle';
 }
 
-function renderGroupCard(g, width_, now, selected, G, offset) {
+function renderGroupCard(g, width_, now, selected, G, offset, usages) {
   const T = THEME;
   const st = rootStatus(g.data);
   const glyph = G[st];
@@ -340,9 +409,11 @@ function renderGroupCard(g, width_, now, selected, G, offset) {
   lines.push(chromeLine([seg(CARD_MARGIN), edge(TOP_LEFT_CAP), seg(glyph + GLYPH_GAP, st === 'idle' ? T.muted : STATUS_COLOR[st]),
     seg(agent, g.focused ? T.accent : T.text, null, true), edge(FILL_GAP + fill + GROUP_TOP_RIGHT_CAP)]));
   if (g.title) wrapLine(chromeLine([seg(GROUP_TEXT_GAP), seg(truncate(g.title, inner), T.muted)]));
+  const rootBar = contextBar(usages && g.data && usages.get(g.data.rootId), inner);
+  if (rootBar.length) wrapLine(chromeLine([seg(GROUP_TEXT_GAP), ...rootBar]));
 
   if (g.data && g.rows.length) {
-    for (const l of renderBody(g.data, g.rows, betweenWalls, now, selected, G, offset, g.shownId)) wrapLine(l);
+    for (const l of renderBody(g.data, g.rows, betweenWalls, now, selected, G, offset, g.shownId, usages)) wrapLine(l);
   } else {
     wrapLine(chromeLine([seg(GROUP_TEXT_GAP), seg(truncate(g.notice || 'No subagents yet', inner), T.muted)]));
   }
@@ -350,12 +421,12 @@ function renderGroupCard(g, width_, now, selected, G, offset) {
   return lines;
 }
 
-function renderGroups(groups, width_, now, selected, G) {
+function renderGroups(groups, width_, now, selected, G, usages) {
   const lines = [];
   let offset = 0;
   groups.forEach((g, i) => {
     if (i) lines.push(chromeLine([]));
-    lines.push(...renderGroupCard(g, width_, now, selected, G, offset));
+    lines.push(...renderGroupCard(g, width_, now, selected, G, offset, usages));
     if (g.data) offset += g.rows.length;
   });
   return lines;
@@ -456,6 +527,6 @@ function navSocketPath(paneId, runtimeDir) {
 module.exports = {
   compactNumber, formatDuration, totalTokens, sessionStatus, runTime, summarizeTool, latestToolFromMessages,
   flattenTree, activeRows, countStatuses, truncate, wrap, width, renderHeader, renderBody, renderGroups, renderFooter, noticeLine, scrollFor, segsToAnsi, segsToPlain,
-  belongsToRow, glyphSet, THEME,
+  contextBar, belongsToRow, glyphSet, THEME,
   navSocketPath, rightEdgeSplit, splitIdToPath, rightSplitPathOf,
 };

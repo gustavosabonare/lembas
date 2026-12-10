@@ -25,9 +25,13 @@ async function snapshotMode(rootId, width, color) {
   const data = await oc.snapshot(rootId);
   const rows = M.flattenTree(data.sessions, rootId);
   const now = Date.now();
+  const ids = [rootId].concat(rows.map((r) => r.session.id));
+  const fetched = await oc.mapLimit(ids, 4, (id) => oc.usage(id));
+  const usages = new Map();
+  ids.forEach((id, i) => { if (fetched[i]) usages.set(id, fetched[i]); });
   const lines = M.renderHeader(M.countStatuses(data, rows), '', width, G).lines.slice();
   const group = { agent: data.root && data.root.agent, title: data.root && data.root.title, data, rows, notice: 'No subagents' };
-  for (const l of M.renderGroups([group], width, now, -1, G)) lines.push(l.segs);
+  for (const l of M.renderGroups([group], width, now, -1, G, usages)) lines.push(l.segs);
   const fmt = color ? (l) => M.segsToAnsi(l, width) : (l) => M.segsToPlain(l).replace(/\s+$/, '');
   process.stdout.write(lines.map(fmt).join('\n') + '\n');
 }
@@ -56,6 +60,7 @@ function interactive(tabId) {
     convCounter: 0,
     conversationPaneIds: new Set(),
     opening: false,
+    usages: new Map(),
   };
 
   const enter = '\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1006h';
@@ -74,6 +79,43 @@ function interactive(tabId) {
   for (const sig of ['SIGTERM', 'SIGHUP', 'SIGINT']) process.on(sig, () => { restore(); process.exit(0); });
 
   const flash = (msg) => { S.message = msg; S.messageUntil = Date.now() + 4000; render(); };
+
+  const usageMap = () => {
+    const m = new Map();
+    for (const [id, u] of S.usages) if (u && u.data) m.set(id, u.data);
+    return m;
+  };
+  const usageLoading = new Set();
+
+  async function loadUsages(g) {
+    if (!g.data) return;
+    const ids = [];
+    for (const s of g.data.sessions.values()) {
+      if (usageLoading.has(s.id)) continue;
+      const st = M.sessionStatus(s, g.data);
+      const live = st === 'running' || st === 'blocked';
+      if (S.usages.has(s.id) && !live) continue;
+      ids.push(s.id);
+    }
+    if (!ids.length) return;
+    for (const id of ids) usageLoading.add(id);
+    await oc.mapLimit(ids, 4, async (id) => {
+      try {
+        const prev = S.usages.get(id);
+        const data = (await oc.usage(id)) || (prev && prev.data) || null;
+        S.usages.set(id, { at: Date.now(), data });
+      } finally {
+        usageLoading.delete(id);
+      }
+    });
+    render();
+  }
+
+  function requestUsages(g, delay = 500) {
+    if (!g.data) return;
+    clearTimeout(g.usageTimer);
+    g.usageTimer = setTimeout(() => { loadUsages(g).catch(() => {}); }, delay);
+  }
 
   function groupRows(g) {
     if (!g.data) return [];
@@ -129,7 +171,7 @@ function interactive(tabId) {
       const rows = view();
       const sel = selectedIndex(rows);
       if (sel >= 0) S.selectedId = rows[sel].session.id;
-      S.bodyLines = M.renderGroups(blocks, W, now, S.showCursor ? sel : -1, G);
+      S.bodyLines = M.renderGroups(blocks, W, now, S.showCursor ? sel : -1, G, usageMap());
       S.scroll = M.scrollFor(S.bodyLines, sel, bodyH, S.scroll);
       for (const l of S.bodyLines.slice(S.scroll, S.scroll + bodyH)) frame.push(l.segs);
     } else {
@@ -173,6 +215,7 @@ function interactive(tabId) {
     g.running = false;
     if (g.again) { g.again = false; requestSnapshot(g, 0); }
     render();
+    loadUsages(g).catch(() => {});
   }
   const snapshotAll = (delay) => { for (const g of S.groups.values()) requestSnapshot(g, delay); };
 
@@ -203,16 +246,15 @@ function interactive(tabId) {
     const D = g.data;
     const s = D.sessions.get(sid);
     s.time = s.time || {};
+    const execution = type.startsWith('session.execution.');
     switch (type) {
-      case 'session.usage.updated': s.tokens = d.tokens || s.tokens; break;
+      case 'session.usage.updated': s.tokens = d.tokens || s.tokens; requestUsages(g); break;
       case 'session.renamed': if (d.title) s.title = d.title; requestSnapshot(g); break;
       case 'session.deleted': requestSnapshot(g); break;
       case 'session.execution.started':
-        D.active.add(sid); s.time.busy = at; delete s.time.idle; delete s.outcome; D.activity.delete(sid);
-        requestSnapshot(g); break;
+        D.active.add(sid); s.time.busy = at; delete s.time.idle; delete s.outcome; D.activity.delete(sid); break;
       case 'session.execution.succeeded': case 'session.execution.failed': case 'session.execution.interrupted':
-        D.active.delete(sid); D.blocked.delete(sid); s.time.idle = at; s.outcome = type.split('.').pop();
-        requestSnapshot(g); break;
+        D.active.delete(sid); D.blocked.delete(sid); s.time.idle = at; s.outcome = type.split('.').pop(); break;
       case 'session.tool.input.started': D.activity.set(sid, { id: d.id, name: d.name, input: null }); break;
       case 'session.tool.called': {
         const a = D.activity.get(sid);
@@ -221,6 +263,11 @@ function interactive(tabId) {
       }
       case 'permission.asked': case 'form.created': D.blocked.add(sid); break;
       case 'permission.replied': case 'form.replied': case 'form.cancelled': requestSnapshot(g); break;
+    }
+    if (execution) {
+      S.usages.delete(sid);
+      requestUsages(g);
+      requestSnapshot(g);
     }
     render();
   }
@@ -244,6 +291,7 @@ function interactive(tabId) {
       rows: [],
       error: '',
       timer: null,
+      usageTimer: null,
       running: false,
       again: false,
       shownId: null,
@@ -259,6 +307,7 @@ function interactive(tabId) {
     if (root !== g.rootId) {
       g.rootId = root; g.data = null; g.rows = []; g.error = '';
       clearTimeout(g.timer);
+      clearTimeout(g.usageTimer);
       requestSnapshot(g, 0);
     }
     return g;
@@ -268,6 +317,7 @@ function interactive(tabId) {
     const g = S.groups.get(id);
     if (!g) return;
     clearTimeout(g.timer);
+    clearTimeout(g.usageTimer);
     S.groups.delete(id);
   }
 
@@ -282,7 +332,7 @@ function interactive(tabId) {
     const cands = panes.filter(isCandidate);
     const groups = new Map();
     for (const p of cands) upsertGroup(p, groups);
-    for (const [id, g] of S.groups) if (!groups.has(id)) clearTimeout(g.timer);
+    for (const [id, g] of S.groups) if (!groups.has(id)) { clearTimeout(g.timer); clearTimeout(g.usageTimer); }
     S.groups = groups;
     const focused = cands.find((p) => p.focused);
     if (focused) S.focusedPane = focused.pane_id;

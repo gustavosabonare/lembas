@@ -54,6 +54,16 @@ async function children(id) {
 
 const loc = (dir) => 'location%5Bdirectory%5D=' + encodeURIComponent(dir);
 
+// Experimental endpoint (OpenCode 2.5.1); may be missing or change without notice.
+async function usage(sessionId) {
+  try {
+    const res = await api('/api/experimental/session/' + encodeURIComponent(sessionId) + '/context/usage');
+    return (res && res.data) || null;
+  } catch {
+    return null;
+  }
+}
+
 async function snapshot(rootId) {
   const [root, activeRes] = await Promise.all([api('/api/session/' + encodeURIComponent(rootId)), api('/api/session/active')]);
   const sessions = new Map([[rootId, root.data]]);
@@ -118,4 +128,4 @@ function eventStream(onEvent, onExit) {
   return child;
 }
 
-module.exports = { OPENCODE, api, snapshot, eventStream };
+module.exports = { OPENCODE, api, mapLimit, usage, snapshot, eventStream };
