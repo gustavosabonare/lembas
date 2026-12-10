@@ -168,7 +168,7 @@ const THEME = {
 // Nerd Font glyphs need JetBrainsMono Nerd Font (playbooks/terminal-font.md); 'plain' is Unicode only.
 const GLYPHS = {
   nerd: {
-    running: '●', blocked: '◆', done: '', failed: '', title: '', ask: '',
+    running: '●', blocked: '◆', done: '', failed: '', idle: '○', title: '', ask: '',
     shown: '󰈈', hidden: '󰈉', // eye / eye-off (inactive toggle)
     spin: ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'],
   },
