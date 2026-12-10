@@ -249,6 +249,12 @@ function interactive(tabId) {
     const execution = type.startsWith('session.execution.');
     switch (type) {
       case 'session.usage.updated': s.tokens = d.tokens || s.tokens; requestUsages(g); break;
+      case 'session.model.selected':
+        if (d.model && typeof d.model === 'object' && typeof d.model.id === 'string') {
+          s.model = d.model;
+          if (sid === D.rootId && D.root) D.root.model = d.model;
+        }
+        break;
       case 'session.renamed': if (d.title) s.title = d.title; requestSnapshot(g); break;
       case 'session.deleted': requestSnapshot(g); break;
       case 'session.execution.started':
