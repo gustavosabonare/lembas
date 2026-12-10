@@ -1,8 +1,5 @@
 'use strict';
 
-// Pure helpers: which panes belong to a tab and which belong to its worktree group.
-// Workspaces are in the same group iff both have a worktree with an equal repo_key.
-
 const wsOfTab = (tabId) => String(tabId).split(':')[0];
 const wsOfPane = (p) => p.workspace_id || wsOfTab(p.tab_id || '');
 

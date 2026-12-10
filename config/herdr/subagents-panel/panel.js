@@ -330,6 +330,7 @@ function interactive(tabId) {
   const baseOk = (p) => p && p.agent === 'opencode' && p.pane_id !== S.self &&
     !S.conversationPaneIds.has(p.pane_id) && !String(p.label || '').startsWith('subagent');
   const isCandidate = (p) => baseOk(p) && (p.tab_id === tabId || S.mates.has(wsOfPane(p)));
+  const inUnlistedWorkspace = (p) => baseOk(p) && !S.workspaces.some((w) => w.workspace_id === wsOfPane(p));
 
   function createConversation(paneId, sessionId, navId, parent) {
     return { paneId, sessionId, navId, parent };
@@ -434,10 +435,8 @@ function interactive(tabId) {
           render();
         } else if (S.groups.has(p.pane_id)) {
           refreshSoon();
-        } else if (p.agent === 'opencode' && wsOfPane(p) !== wsOfTab(tabId) && !S.mates.has(wsOfPane(p)) &&
-          !S.workspaces.some((w) => w.workspace_id === wsOfPane(p)) &&
-          !String(p.label || '').startsWith('subagent')) {
-          refreshSoon(); // may be a new workspace of this worktree group
+        } else if (inUnlistedWorkspace(p)) {
+          refreshSoon();
         }
         return;
       }
