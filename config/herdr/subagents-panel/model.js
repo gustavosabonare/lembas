@@ -452,6 +452,7 @@ function renderGroups(groups, width_, now, selected, G, usages) {
   let offset = 0;
   groups.forEach((g, i) => {
     if (i) lines.push(chromeLine([]));
+    if (g.heading) lines.push(chromeLine([seg(' ╌ ' + truncate(g.heading, width_ - 4), THEME.muted)]));
     lines.push(...renderGroupCard(g, width_, now, selected, G, offset, usages));
     if (g.data) offset += g.rows.length;
   });

@@ -20,6 +20,7 @@ function cli(args) {
 const PLUGIN_ID = process.env.HERDR_PLUGIN_ID || 'subagents-panel';
 
 const paneList = async () => ((await cli(['pane', 'list'])).result || {}).panes || [];
+const workspaceList = async () => ((await cli(['workspace', 'list'])).result || {}).workspaces || [];
 const paneGet = async (id) => ((await cli(['pane', 'get', id])).result || {}).pane || null;
 const paneClose = (id) => cli(['pane', 'close', id]);
 const paneRename = (id, label) => cli(['pane', 'rename', id, label]);
@@ -95,5 +96,5 @@ function subscribe(types, onEvent, onReconnect) {
 
 module.exports = {
   HERDR, SOCKET, PLUGIN_ID, cli, request, subscribe,
-  paneList, paneGet, paneClose, paneRename, paneLayout, pluginPaneFocus, pluginPaneSplit, setSplitRatio,
+  paneList, workspaceList, paneGet, paneClose, paneRename, paneLayout, pluginPaneFocus, pluginPaneSplit, setSplitRatio,
 };

@@ -39,6 +39,8 @@ Then install the TTT editor plugin, once per machine (skip if `herdr plugin list
 - `h` or click the header button (`inactive` / `N hidden`): hide or show the inactive (done and failed) subagents. Ancestors of a running or blocked subagent stay visible. Inactive subagents start hidden; this is not persisted.
 - `q`: close the panel. Closing it also closes the conversation panes it opened.
 
+Worktree groups: when the panel's workspace belongs to a worktree group (same `worktree.repo_key` in `herdr workspace list`: the primary checkout workspace plus the workspaces of its linked worktrees, from `herdr worktree create`), the panel also shows the OpenCode panes of every other workspace of the group, in all their tabs. Its own tab comes first, then the other workspaces in workspace order; the first card of each other workspace is preceded by a muted heading line ` ╌ <workspace label>`. This works the same from the primary workspace and from a linked one. The header counts, live updates, click/`Enter`, `p` (the conversation pane opens below that parent, in its own workspace) and the inactive filter work for those cards too. Workspaces opening or closing are picked up by the 10-second pane refresh (and at once when a new OpenCode pane reports itself). A workspace without a group behaves as before. To see the grouped view without a plugin pane: `node ~/.config/herdr/subagents-panel/panel.js --workspace <workspace id> [--tab <tab id>] [--width N] [--color]` (needs the live herdr session).
+
 Why a plugin pane and not sidebar rows: `docs/adr/0002-opencode-subagents-panel-as-herdr-plugin.md`.
 
 ## Verification
@@ -50,6 +52,7 @@ herdr integration status | grep opencode   # opencode: current (v13 or newer)
 herdr agent list   # once an OpenCode session has replied, its agent shows a "context" token
 herdr plugin list | grep subagents-panel   # subagents-panel ... enabled
 node ~/.config/herdr/subagents-panel/panel.js --snapshot <root session id> [--color]   # prints the subagent cards once (no herdr needed)
+node ~/.config/herdr/subagents-panel/panel.js --workspace <workspace id>   # grouped view of a worktree group, once
 bash scripts/check-palette.sh   # run from the repo root: panel colors in model.js match [theme.custom] in config.toml (exit 0)
 ```
 
