@@ -56,7 +56,8 @@ function interactive(tabId) {
     bodyTop: 3,                // first screen row of the body (1-based)
     notice: '',                // "No OpenCode in this tab"
     message: '', messageUntil: 0,
-    convs: new Map(),          // parent pane id -> [{paneId, sessionId}] in open order
+    conv: null,                // the one conversation pane: {paneId, sessionId, navId}, reused for every subagent
+    navSeq: 0,                 // makes each conversation pane's OPENCODE_NAV_ID unique
     ownPanes: new Set(),       // conversation panes we opened (ignored for focus tracking)
     opening: false,
   };
@@ -271,10 +272,7 @@ function interactive(tabId) {
     let panes;
     try { panes = await herdr.paneList(); } catch (e) { flash(e.message); return; }
     const alive = new Set(panes.map((p) => p.pane_id));
-    for (const [parent, list] of S.convs) {
-      const kept = list.filter((c) => alive.has(c.paneId));
-      if (kept.length) S.convs.set(parent, kept); else S.convs.delete(parent);
-    }
+    if (S.conv && !alive.has(S.conv.paneId)) S.conv = null;
     for (const id of S.ownPanes) if (!alive.has(id)) S.ownPanes.delete(id);
     const cands = panes.filter(isCandidate);
     const groups = new Map();
@@ -289,10 +287,7 @@ function interactive(tabId) {
 
   function forgetPane(id) {
     S.ownPanes.delete(id);
-    for (const [parent, list] of S.convs) {
-      const kept = list.filter((c) => c.paneId !== id);
-      if (kept.length) S.convs.set(parent, kept); else S.convs.delete(parent);
-    }
+    if (S.conv && S.conv.paneId === id) S.conv = null;
   }
 
   // Debounced refreshPanes (for events that do not carry the whole pane).
@@ -353,33 +348,61 @@ function interactive(tabId) {
     flash(S.hideInactive ? 'Inactive subagents hidden (h to show)' : 'Showing all subagents');
   }
 
-  // Open the session's conversation in a new pane between its parent agent's pane and the panel (spiral layout).
+  // Send {sessionID} to an OpenCode TUI's nav socket (config/opencode/herdr-context/tui.js).
+  // Resolves true when the TUI answered {"ok":true}.
+  function navigate(socketPath, sessionId) {
+    return new Promise((resolve) => {
+      const sock = net.connect(socketPath);
+      let buf = '';
+      const done = (ok) => { clearTimeout(timer); sock.destroy(); resolve(ok); };
+      const timer = setTimeout(() => done(false), 1500);
+      sock.on('connect', () => sock.write(JSON.stringify({ sessionID: sessionId }) + '\n'));
+      sock.on('data', (d) => {
+        buf += d.toString();
+        const i = buf.indexOf('\n');
+        if (i < 0) return;
+        try { done(JSON.parse(buf.slice(0, i)).ok === true); } catch { done(false); }
+      });
+      sock.on('error', () => done(false));
+      sock.on('close', () => done(false));
+    });
+  }
+
+  // Show the session's conversation in the single conversation pane: reuse it when it is open (its TUI
+  // switches session through its nav socket), else open it below the panel.
   async function openConversation(row) {
     const session = row.session;
     const parent = row.group.paneId;
     if (S.opening) return;
-    for (const list of S.convs.values()) {
-      const hit = list.find((c) => c.sessionId === session.id);
-      if (hit) {
-        try { await herdr.pluginPaneFocus(hit.paneId); return; } catch { forgetPane(hit.paneId); } // gone: open a new one
-      }
-    }
     S.opening = true;
     try {
-      let list = S.convs.get(parent) || [];
-      for (const old of M.evictions(list)) {
-        await herdr.paneClose(old.paneId).catch(() => {});
-        forgetPane(old.paneId);
+      const c = S.conv;
+      if (c && c.sessionId === session.id) {
+        try { await herdr.pluginPaneFocus(c.paneId); return; } catch { forgetPane(c.paneId); } // gone: open a new one
       }
-      list = S.convs.get(parent) || [];
-      const { target, direction } = M.nextSplit(parent, list);
+      if (S.conv) {
+        if (await navigate(M.navSocketPath(c.navId, process.env.XDG_RUNTIME_DIR), session.id)) {
+          c.sessionId = session.id;
+          await herdr.paneRename(c.paneId, 'subagent:' + session.id).catch(() => {});
+          await herdr.pluginPaneFocus(c.paneId).catch(() => {});
+          flash('Showing ' + (session.title || session.id));
+          return;
+        }
+        // TUI not reachable (still starting, or another plugin setup): replace the pane.
+        await herdr.paneClose(c.paneId).catch(() => {});
+        forgetPane(c.paneId);
+      }
       // The `conversation` entrypoint (conversation.sh) runs `opencode --session $OC_SESSION` in $OC_DIR
       // with HERDR_PANE_ID/HERDR_ENV removed, so herdr's OpenCode integration stays inactive there.
-      const env = { OC_SESSION: session.id };
+      const navId = 'conv-' + process.pid + '-' + (++S.navSeq);
+      const env = { OC_SESSION: session.id, OPENCODE_NAV_ID: navId };
       if (session.location && session.location.directory) env.OC_DIR = session.location.directory;
-      const paneId = await herdr.pluginPaneSplit('conversation', target, direction, true, env);
+      // Below the panel itself; to the right of the parent agent's pane if the panel's id is unknown.
+      const paneId = S.self
+        ? await herdr.pluginPaneSplit('conversation', S.self, 'down', true, env)
+        : await herdr.pluginPaneSplit('conversation', parent, 'right', true, env);
       S.ownPanes.add(paneId);
-      S.convs.set(parent, list.concat({ paneId, sessionId: session.id }));
+      S.conv = { paneId, sessionId: session.id, navId };
       await herdr.paneRename(paneId, 'subagent:' + session.id).catch(() => {});
       flash('Opened ' + (session.title || session.id));
     } catch (e) {
@@ -404,8 +427,7 @@ function interactive(tabId) {
   }
 
   async function quit() {
-    const all = [...S.convs.values()].flat();
-    await Promise.allSettled(all.map((c) => herdr.paneClose(c.paneId)));
+    if (S.conv) await herdr.paneClose(S.conv.paneId).catch(() => {});
     restore();
     // Close our own pane too; if herdr kills us first that is fine.
     if (S.self) await herdr.paneClose(S.self).catch(() => {});

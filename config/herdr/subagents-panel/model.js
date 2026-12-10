@@ -423,21 +423,6 @@ function segsToPlain(segs) { return segs.map((g) => g.text).join(''); }
 
 // ---------- herdr conversation pane layout ----------
 
-const MAX_CONVERSATIONS = 4;
-
-// Spiral layout for conversation panes of one parent pane.
-// opened: [{paneId, sessionId}] in open order (oldest first) after any eviction.
-// 1st splits the parent to the right; each next splits the last one: down, right, down, ...
-function nextSplit(parentPaneId, opened) {
-  if (!opened.length) return { target: parentPaneId, direction: 'right' };
-  return { target: opened[opened.length - 1].paneId, direction: opened.length % 2 === 1 ? 'down' : 'right' };
-}
-
-// Which entries to close before opening a new one (keeps at most MAX_CONVERSATIONS).
-function evictions(opened, max = MAX_CONVERSATIONS) {
-  return opened.length >= max ? opened.slice(0, opened.length - max + 1) : [];
-}
-
 // herdr split ids look like "split_<n>_root" or "split_<n>_0110" (0 = first child, 1 = second).
 function splitIdToPath(id) {
   const m = /^split_\d+_(root|[01]+)$/.exec(String(id));
@@ -459,7 +444,23 @@ function rightSplitPathOf(layout, paneId) {
   return cands.length ? splitIdToPath(cands[0].id) : null;
 }
 
-// Socket path of the parent TUI's navigation server.
+// The pane on the right edge of a `pane layout` result (tallest, then topmost, when several touch it), and
+// the split ratio that gives a pane split off its right side about `share` of the whole tab width.
+// herdr cannot split the tab root, so this is as far right as a new pane can go. Returns null without panes.
+function rightEdgeSplit(layout, share) {
+  const panes = (layout && layout.panes) || [];
+  if (!panes.length) return null;
+  const right = (p) => p.rect.x + p.rect.width;
+  const edge = Math.max(...panes.map(right));
+  const pane = panes.filter((p) => right(p) === edge)
+    .sort((a, b) => b.rect.height - a.rect.height || a.rect.y - b.rect.y)[0];
+  const total = (layout.area && layout.area.width) || edge;
+  const ratio = 1 - (share * total) / pane.rect.width;
+  return { paneId: pane.pane_id, ratio: Math.min(0.85, Math.max(0.3, ratio)) };
+}
+
+// Socket path of an OpenCode TUI's navigation server: a parent's herdr pane id, or the conversation
+// pane's OPENCODE_NAV_ID.
 function navSocketPath(paneId, runtimeDir) {
   return (runtimeDir || '/tmp') + '/opencode-nav-' + String(paneId).replace(/[^A-Za-z0-9_-]/g, '_') + '.sock';
 }
@@ -468,5 +469,5 @@ module.exports = {
   compactNumber, formatDuration, totalTokens, sessionStatus, runTime, summarizeTool, latestToolFromMessages,
   flattenTree, activeRows, countStatuses, truncate, wrap, width, renderHeader, renderBody, renderGroups, renderFooter, noticeLine, scrollFor, segsToAnsi, segsToPlain,
   glyphSet, THEME,
-  nextSplit, evictions, MAX_CONVERSATIONS, navSocketPath, splitIdToPath, rightSplitPathOf,
+  navSocketPath, rightEdgeSplit, splitIdToPath, rightSplitPathOf,
 };

@@ -14,6 +14,10 @@
 //    Protocol: one JSON object per line, {"sessionID":"ses_..."}; each line is
 //    answered with {"ok":true} or {"ok":false,"error":"..."}.
 //
+//    Outside herdr's integration, when OPENCODE_NAV_ID is set (the subagents
+//    panel's conversation pane), only this socket runs, named
+//    opencode-nav-<OPENCODE_NAV_ID>.sock.
+//
 // It runs in the TUI process because only the TUI knows its herdr pane
 // (HERDR_PANE_ID); the OpenCode server is shared by every pane.
 
@@ -201,8 +205,27 @@ function navServer(file, navigate) {
   return close;
 }
 
+// Navigation-only mode, for the subagents panel's conversation pane: herdr's
+// integration is off there (no HERDR_PANE_ID), so the panel names the socket
+// with OPENCODE_NAV_ID instead and reuses that pane for every subagent.
+function setupNavOnly(api, navId) {
+  if (process.platform === "win32") return;
+  let disposed = false;
+  const closeNav = navServer(navSocketPath(navId), (sessionID) => {
+    if (disposed) throw new Error("plugin disposed");
+    api.ui.router.navigate({ type: "session", sessionID });
+  });
+  return () => {
+    disposed = true;
+    closeNav();
+  };
+}
+
 function setup(api) {
-  if (process.env.HERDR_ENV !== "1" || !process.env.HERDR_SOCKET_PATH || !process.env.HERDR_PANE_ID) return;
+  if (process.env.HERDR_ENV !== "1" || !process.env.HERDR_SOCKET_PATH || !process.env.HERDR_PANE_ID) {
+    const navId = process.env.OPENCODE_NAV_ID;
+    return navId && /^[A-Za-z0-9_-]+$/.test(navId) ? setupNavOnly(api, navId) : undefined;
+  }
 
   let disposed = false;
   let selected;
