@@ -173,7 +173,7 @@ const GLYPHS = {
     spin: ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'],
   },
   plain: {
-    running: '●', blocked: '◆', done: '✓', failed: '✗', title: '▣', ask: '?', shown: '◉', hidden: '○',
+    running: '●', blocked: '◆', done: '✓', failed: '✗', idle: '○', title: '▣', ask: '?', shown: '◉', hidden: '○',
     spin: ['◐', '◓', '◑', '◒'],
   },
 };
@@ -186,8 +186,9 @@ const SPIN_MS = 100; // one spinner step per SPIN_MS
 const seg = (text, fg, bg, bold) => ({ text, fg: fg || null, bg: bg || null, bold: !!bold });
 const segsWidth = (segs) => segs.reduce((a, g) => a + width(g.text), 0);
 
-function countStatuses(state, rows) {
-  const counts = { running: 0, blocked: 0, done: 0, failed: 0 };
+// Status counts of rows; pass `into` to add to an existing count (several parent agents).
+function countStatuses(state, rows, into) {
+  const counts = into || { running: 0, blocked: 0, done: 0, failed: 0 };
   for (const r of rows) counts[sessionStatus(r.session, state)]++;
   return counts;
 }
@@ -214,23 +215,25 @@ function toggleButton(G, hideInactive, hiddenCount, compact) {
   return [seg(' ' + icon, hideInactive ? T.accent2 : T.muted, T.selection), seg(label + ' ', hideInactive ? T.text : T.muted, T.selection)];
 }
 
-// Header: "<icon> Subagents   [toggle] <pane>", status count chips, a rule. Returns 3 lines plus
+// Header: "<icon> Subagents   [toggle] <label>", status count chips, a rule. Returns 3 lines plus
 // .button = { line, from, to } (0-based columns, end exclusive) for click mapping, or null.
-// state may be null (nothing loaded yet): no chips and no button then.
+// counts: from countStatuses (summed over all parent agents), or null when nothing is loaded yet:
+// no chips and no button then. label: right-aligned text, e.g. "2 agents".
 // opts: { hideInactive, hiddenCount }
-function renderHeader(state, rows, paneId, width_, G, opts) {
+function renderHeader(counts, label, width_, G, opts) {
   const T = THEME;
   opts = opts || {};
   const lead = [seg(' ' + G.title + ' ', T.accent), seg('Subagents', T.text, null, true)];
   const room = width_ - 1 - segsWidth(lead) - 1; // keep a 1-col gap after the title and at the end
-  const hasButton = !!(state && rows.length);
+  const total = counts ? counts.running + counts.blocked + counts.done + counts.failed : 0;
+  const hasButton = total > 0;
   let title = null, button = null;
-  // Widest variant that fits: button + pane, button only, compact button, pane only.
+  // Widest variant that fits: button + label, button only, compact button, label only.
   const tries = hasButton ? [[false, true], [false, false], [true, false]] : [];
-  for (const [compact, withPane] of tries) {
+  for (const [compact, withLabel] of tries) {
     const btn = toggleButton(G, opts.hideInactive, opts.hiddenCount || 0, compact);
-    const pane = withPane && paneId ? [seg(' '), seg(paneId, T.muted)] : [];
-    const right = btn.concat(pane);
+    const lbl = withLabel && label ? [seg(' '), seg(label, T.muted)] : [];
+    const right = btn.concat(lbl);
     if (segsWidth(right) > room) continue;
     const gap = width_ - 1 - segsWidth(lead) - segsWidth(right);
     const from = segsWidth(lead) + gap;
@@ -239,13 +242,12 @@ function renderHeader(state, rows, paneId, width_, G, opts) {
     break;
   }
   if (!title) {
-    const pane = truncate(paneId || '', Math.max(0, room));
-    title = lead.concat([seg(' '.repeat(Math.max(1, width_ - 1 - segsWidth(lead) - width(pane)))), seg(pane, T.muted)]);
+    const lbl = truncate(label || '', Math.max(0, room));
+    title = lead.concat([seg(' '.repeat(Math.max(1, width_ - 1 - segsWidth(lead) - width(lbl)))), seg(lbl, T.muted)]);
   }
 
   let chips = [];
-  if (state && rows.length) {
-    const counts = countStatuses(state, rows);
+  if (hasButton) {
     const chip = (st, label) => [seg(G[st] + ' ', STATUS_COLOR[st]), seg(String(counts[st]), T.text, null, true), seg(label ? ' ' + label : '', T.muted)];
     const build = (full) => {
       const items = [];
@@ -266,13 +268,16 @@ function renderHeader(state, rows, paneId, width_, G, opts) {
   return lines;
 }
 
-// Body: list of { row, segs } (row = index into rows, so clicks and scrolling map back to subagents).
+// Body: list of { row, segs } (row = offset + index into rows, so clicks and scrolling map back to
+// subagents; row is null on lines that are not a card).
 // state: { rootId, sessions: Map, active: Set, blocked: Set, activity: Map }
-function renderBody(state, rows, width_, now, selected, G) {
+function renderBody(state, rows, width_, now, selected, G, offset) {
+  offset = offset || 0;
   G = G || GLYPHS.nerd;
   const T = THEME;
   const lines = [];
-  rows.forEach((row, idx) => {
+  rows.forEach((row, i) => {
+    const idx = offset + i;
     const s = row.session;
     const status = sessionStatus(s, state);
     const live = status === 'running' || status === 'blocked';
@@ -320,6 +325,46 @@ function renderBody(state, rows, width_, now, selected, G) {
   return lines;
 }
 
+// Status of a parent agent (root session): running, blocked or idle.
+function rootStatus(state) {
+  const root = state && state.root;
+  if (!root) return 'idle';
+  if (state.blocked.has(root.id)) return 'blocked';
+  return state.active.has(root.id) ? 'running' : 'idle';
+}
+
+// Group header of one parent agent: "● build  <root session title>" (agent in orange when its pane
+// is the focused one).
+function renderGroupHeader(g, width_, G) {
+  const T = THEME;
+  const st = rootStatus(g.data);
+  const glyph = G[st];
+  const agent = truncate(g.agent || 'opencode', Math.max(1, width_ - 4 - width(glyph)));
+  const lead = [seg(' ' + glyph + ' ', st === 'idle' ? T.muted : STATUS_COLOR[st]), seg(agent, g.focused ? T.accent : T.text, null, true)];
+  const room = width_ - 1 - segsWidth(lead) - 2;
+  if (!g.title || room < 4) return lead;
+  return lead.concat([seg('  '), seg(truncate(g.title, room), T.muted)]);
+}
+
+// Body for several parent agents: per group a header line, then its subagent cards (or a notice);
+// groups are separated by a blank line. Row indices run across all groups (see renderBody).
+// groups: [{ agent, title, focused, data, rows (visible ones), notice }]
+function renderGroups(groups, width_, now, selected, G) {
+  const lines = [];
+  let offset = 0;
+  groups.forEach((g, i) => {
+    if (i) lines.push({ row: null, segs: [] });
+    lines.push({ row: null, segs: renderGroupHeader(g, width_, G) });
+    if (g.data && g.rows.length) {
+      lines.push(...renderBody(g.data, g.rows, width_, now, selected, G, offset));
+      offset += g.rows.length;
+    } else {
+      lines.push({ row: null, segs: noticeLine('  ' + (g.notice || 'No subagents yet'), width_) });
+    }
+  });
+  return lines;
+}
+
 // Footer: a rule and one line, either the key help or a flash message (yellow).
 function renderFooter(width_, message) {
   const T = THEME;
@@ -351,6 +396,7 @@ function scrollFor(lines, selected, height, prevOffset) {
   lines.forEach((l, i) => { if (l.row === selected) { if (first < 0) first = i; last = i; } });
   let off = Math.min(prevOffset || 0, Math.max(0, lines.length - height));
   if (first < 0) return off;
+  if (first > 0 && lines[first - 1].row == null && last - first + 1 < height) first--; // group header above
   if (first < off) off = first;
   if (last >= off + height) off = Math.min(first, last - height + 1);
   return Math.max(0, off);
@@ -420,7 +466,7 @@ function navSocketPath(paneId, runtimeDir) {
 
 module.exports = {
   compactNumber, formatDuration, totalTokens, sessionStatus, runTime, summarizeTool, latestToolFromMessages,
-  flattenTree, activeRows, truncate, wrap, width, renderHeader, renderBody, renderFooter, noticeLine, scrollFor, segsToAnsi, segsToPlain,
+  flattenTree, activeRows, countStatuses, truncate, wrap, width, renderHeader, renderBody, renderGroups, renderFooter, noticeLine, scrollFor, segsToAnsi, segsToPlain,
   glyphSet, THEME,
   nextSplit, evictions, MAX_CONVERSATIONS, navSocketPath, splitIdToPath, rightSplitPathOf,
 };

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Subagents panel for herdr: lists the subagent sessions of the focused OpenCode pane of a tab.
+// Subagents panel for herdr: lists the subagent sessions of every OpenCode pane of a tab, grouped by
+// parent agent.
 // Usage:
 //   panel.js [--tab <tabId>]                     interactive panel (herdr plugin pane `panel`; tab from $PANEL_TAB)
 //   panel.js --snapshot <rootSessionID> [--width N] [--color]   print the tree once (no herdr needed)
@@ -28,9 +29,9 @@ async function snapshotMode(rootId, width, color) {
   const data = await oc.snapshot(rootId);
   const rows = M.flattenTree(data.sessions, rootId);
   const now = Date.now();
-  const lines = M.renderHeader(data, rows, '-', width, G);
-  if (!rows.length) lines.push(M.noticeLine('No subagents', width));
-  for (const l of M.renderBody(data, rows, width, now, -1, G)) lines.push(l.segs);
+  const lines = M.renderHeader(M.countStatuses(data, rows), '', width, G);
+  const group = { agent: data.root && data.root.agent, title: data.root && data.root.title, data, rows, notice: 'No subagents' };
+  for (const l of M.renderGroups([group], width, now, -1, G)) lines.push(l.segs);
   const fmt = color ? (l) => M.segsToAnsi(l, width) : (l) => M.segsToPlain(l).replace(/\s+$/, '');
   process.stdout.write(lines.map(fmt).join('\n') + '\n');
 }
@@ -42,17 +43,18 @@ function interactive(tabId) {
   const out = process.stdout;
   const S = {
     self: process.env.HERDR_PANE_ID || null,
-    parentPane: null,          // OpenCode pane whose tree is shown
-    rootId: null,
-    data: null,                // last snapshot (see opencode.snapshot), mutated by live events
-    rows: [],                  // all subagent rows (flattenTree)
+    // One group per OpenCode pane of the tab (parent agent), in herdr's pane order:
+    // pane id -> { paneId, rootId, data (last opencode.snapshot, mutated by live events),
+    //              rows (all subagent rows, flattenTree), error, timer, running, again }
+    groups: new Map(),
+    focusedPane: null,         // last focused OpenCode pane (its group header is highlighted)
     hideInactive: false,       // toggle (h / header button): hide done and failed subagents
     button: null,              // header toggle button position, from model.renderHeader
     selectedId: null,
     scroll: 0,
     lines: [],                 // last rendered body lines (for click mapping)
     bodyTop: 3,                // first screen row of the body (1-based)
-    notice: '',                // "No OpenCode in this tab", errors while loading...
+    notice: '',                // "No OpenCode in this tab"
     message: '', messageUntil: 0,
     convs: new Map(),          // parent pane id -> [{paneId, sessionId}] in open order
     ownPanes: new Set(),       // conversation panes we opened (ignored for focus tracking)
@@ -78,15 +80,31 @@ function interactive(tabId) {
   const flash = (msg) => { S.message = msg; S.messageUntil = Date.now() + 4000; render(); };
 
   // ----- render -----
-  // Rows on screen: all of them, or only the live ones (and their ancestors) when hiding inactive.
-  function view() {
-    return S.hideInactive && S.data ? M.activeRows(S.data, S.rows) : S.rows;
+  // Visible rows of a group: all of them, or only the live ones (and their ancestors) when hiding inactive.
+  function groupRows(g) {
+    if (!g.data) return [];
+    return S.hideInactive ? M.activeRows(g.data, g.rows) : g.rows;
   }
 
-  function selectedIndex() {
-    const rows = view();
+  // Flat list of the visible rows of all groups, each tagged with its group: { session, ..., group }.
+  function view() {
+    const out = [];
+    for (const g of S.groups.values()) for (const r of groupRows(g)) out.push(Object.assign({ group: g }, r));
+    return out;
+  }
+
+  function selectedIndex(rows) {
+    rows = rows || view();
     const i = rows.findIndex((r) => r.session.id === S.selectedId);
     return i >= 0 ? i : (rows.length ? 0 : -1);
+  }
+
+  function groupNotice(g, visible) {
+    if (g.error && !g.data) return g.error;
+    if (!g.rootId) return 'Waiting for an OpenCode session…';
+    if (!g.data) return 'Loading…';
+    if (!visible.length && g.rows.length) return 'No active subagents · h shows ' + g.rows.length + ' inactive';
+    return 'No subagents yet';
   }
 
   function render() {
@@ -94,23 +112,35 @@ function interactive(tabId) {
     const W = Math.max(10, out.columns || 40);
     const H = Math.max(4, out.rows || 20);
     const now = Date.now();
-    const rows = view();
-    const frame = M.renderHeader(S.data, S.rows, S.parentPane || 'opencode', W, G,
-      { hideInactive: S.hideInactive, hiddenCount: S.rows.length - rows.length });
+    const groups = [...S.groups.values()];
+    const loaded = groups.filter((g) => g.data);
+    let counts = null, total = 0, shown = 0;
+    const blocks = groups.map((g) => {
+      const visible = groupRows(g);
+      if (g.data) { counts = M.countStatuses(g.data, g.rows, counts); total += g.rows.length; shown += visible.length; }
+      const root = g.data && g.data.root;
+      return {
+        agent: root && root.agent, title: root ? root.title : '', focused: groups.length > 1 && g.paneId === S.focusedPane,
+        data: g.data, rows: visible, notice: groupNotice(g, visible),
+      };
+    });
+    const label = groups.length > 1 ? groups.length + ' agents' : '';
+    const frame = M.renderHeader(loaded.length ? counts : null, label, W, G,
+      { hideInactive: S.hideInactive, hiddenCount: total - shown });
     S.button = frame.button;
     const footer = M.renderFooter(W, now < S.messageUntil ? S.message : '');
     S.bodyTop = frame.length + 1;
     const bodyH = Math.max(0, H - frame.length - footer.length);
-    if (S.data && rows.length) {
-      const sel = selectedIndex();
+    if (groups.length) {
+      const rows = view();
+      const sel = selectedIndex(rows);
       if (sel >= 0) S.selectedId = rows[sel].session.id;
-      S.lines = M.renderBody(S.data, rows, W, now, sel, G);
+      S.lines = M.renderGroups(blocks, W, now, sel, G);
       S.scroll = M.scrollFor(S.lines, sel, bodyH, S.scroll);
       for (const l of S.lines.slice(S.scroll, S.scroll + bodyH)) frame.push(l.segs);
     } else {
       S.lines = [];
-      const text = S.notice || (!S.data ? 'Loading…' : S.rows.length ? 'No active subagents · h shows ' + S.rows.length + ' inactive' : 'No subagents yet');
-      frame.push(M.noticeLine(text, W));
+      frame.push(M.noticeLine(S.notice || 'Loading…', W));
     }
     while (frame.length < H - footer.length) frame.push([]);
     frame.push(...footer);
@@ -119,65 +149,77 @@ function interactive(tabId) {
 
   // Re-render often while a subagent runs (spinner), else once a second (live run times).
   function spinning() {
-    return !!S.data && S.rows.some((r) => S.data.active.has(r.session.id) && !S.data.blocked.has(r.session.id));
+    for (const g of S.groups.values()) {
+      if (g.data && g.rows.some((r) => g.data.active.has(r.session.id) && !g.data.blocked.has(r.session.id))) return true;
+    }
+    return false;
   }
 
   // ----- OpenCode data -----
-  let snapTimer = null, snapRunning = false, snapAgain = false;
-  function requestSnapshot(delay = 300) {
-    if (!S.rootId) return;
-    clearTimeout(snapTimer);
-    snapTimer = setTimeout(runSnapshot, delay);
+  function requestSnapshot(g, delay = 300) {
+    if (!g.rootId) return;
+    clearTimeout(g.timer);
+    g.timer = setTimeout(() => runSnapshot(g), delay);
   }
-  async function runSnapshot() {
-    if (snapRunning) { snapAgain = true; return; }
-    snapRunning = true;
-    const rootId = S.rootId;
+  async function runSnapshot(g) {
+    if (g.running) { g.again = true; return; }
+    g.running = true;
+    const rootId = g.rootId;
+    const current = () => rootId === g.rootId && S.groups.get(g.paneId) === g; // ignore results for a root we already left
     try {
       const data = await oc.snapshot(rootId);
-      if (rootId === S.rootId) { // ignore results for a root we already left
-        S.data = data;
-        S.rows = M.flattenTree(data.sessions, rootId);
-        S.notice = '';
+      if (current()) {
+        g.data = data;
+        g.rows = M.flattenTree(data.sessions, rootId);
+        g.error = '';
       }
     } catch (e) {
-      if (rootId === S.rootId) flash('OpenCode: ' + e.message.split('\n')[0]);
+      if (current()) { g.error = 'OpenCode: ' + e.message.split('\n')[0]; flash(g.error); }
     }
-    snapRunning = false;
-    if (snapAgain) { snapAgain = false; requestSnapshot(0); }
+    g.running = false;
+    if (g.again) { g.again = false; requestSnapshot(g, 0); }
     render();
+  }
+  const snapshotAll = (delay) => { for (const g of S.groups.values()) requestSnapshot(g, delay); };
+
+  // Group whose tree contains the session id.
+  function groupOf(sid) {
+    for (const g of S.groups.values()) if (g.data && g.data.sessions.has(sid)) return g;
+    return null;
   }
 
   function onOpencodeEvent(evt) {
     const d = evt && evt.data;
-    if (!d || !S.data) return;
+    if (!d) return;
     const type = evt.type;
-    const D = S.data;
     const at = evt.created || Date.now();
     if (type === 'session.created') {
       const info = d.info || d.session || d;
-      if (info.parentID && D.sessions.has(info.parentID) && !D.sessions.has(info.id)) {
-        D.sessions.set(info.id, Object.assign({ tokens: {}, time: { created: at } }, info));
-        S.rows = M.flattenTree(D.sessions, S.rootId);
+      const g = info.parentID && groupOf(info.parentID);
+      if (g && !g.data.sessions.has(info.id)) {
+        g.data.sessions.set(info.id, Object.assign({ tokens: {}, time: { created: at } }, info));
+        g.rows = M.flattenTree(g.data.sessions, g.rootId);
         render();
-        requestSnapshot();
+        requestSnapshot(g);
       }
       return;
     }
     const sid = d.sessionID || d.id;
+    const g = groupOf(sid);
+    if (!g) return;
+    const D = g.data;
     const s = D.sessions.get(sid);
-    if (!s) return;
     s.time = s.time || {};
     switch (type) {
       case 'session.usage.updated': s.tokens = d.tokens || s.tokens; break;
-      case 'session.renamed': if (d.title) s.title = d.title; requestSnapshot(); break;
-      case 'session.deleted': requestSnapshot(); break;
+      case 'session.renamed': if (d.title) s.title = d.title; requestSnapshot(g); break;
+      case 'session.deleted': requestSnapshot(g); break;
       case 'session.execution.started':
         D.active.add(sid); s.time.busy = at; delete s.time.idle; delete s.outcome; D.activity.delete(sid);
-        requestSnapshot(); break;
+        requestSnapshot(g); break;
       case 'session.execution.succeeded': case 'session.execution.failed': case 'session.execution.interrupted':
         D.active.delete(sid); D.blocked.delete(sid); s.time.idle = at; s.outcome = type.split('.').pop();
-        requestSnapshot(); break;
+        requestSnapshot(g); break;
       case 'session.tool.input.started': D.activity.set(sid, { id: d.id, name: d.name, input: null }); break;
       case 'session.tool.called': {
         const a = D.activity.get(sid);
@@ -185,38 +227,46 @@ function interactive(tabId) {
         break;
       }
       case 'permission.asked': case 'form.created': D.blocked.add(sid); break;
-      case 'permission.replied': case 'form.replied': case 'form.cancelled': requestSnapshot(); break;
+      case 'permission.replied': case 'form.replied': case 'form.cancelled': requestSnapshot(g); break;
     }
     render();
   }
 
   // The SSE stream is volatile: restart it and re-snapshot whenever it ends.
   function startStream() {
-    oc.eventStream(onOpencodeEvent, () => setTimeout(() => { startStream(); requestSnapshot(0); }, 1000));
+    oc.eventStream(onOpencodeEvent, () => setTimeout(() => { startStream(); snapshotAll(0); }, 1000));
   }
 
-  // ----- herdr: which OpenCode pane to follow -----
+  // ----- herdr: the OpenCode panes of the tab (one group each) -----
   const isCandidate = (p) => p && p.tab_id === tabId && p.agent === 'opencode' && p.pane_id !== S.self &&
     !S.ownPanes.has(p.pane_id) && !String(p.label || '').startsWith('subagent');
 
-  function setParent(p) {
-    S.parentPane = p.pane_id;
-    const root = p.agent_session && p.agent_session.value;
-    if (!root) { S.notice = 'Waiting for an OpenCode session…'; S.rootId = null; S.data = null; S.rows = []; render(); return; }
-    if (root !== S.rootId) {
-      S.rootId = root; S.data = null; S.rows = []; S.selectedId = null; S.scroll = 0; S.notice = '';
-      requestSnapshot(0);
+  // Add or update the group of an OpenCode pane; (re)load its tree when its root session changed.
+  // into: the groups Map to put it in (refreshPanes rebuilds it in pane order).
+  function upsertGroup(p, into) {
+    into = into || S.groups;
+    let g = S.groups.get(p.pane_id);
+    if (!g) g = { paneId: p.pane_id, rootId: null, data: null, rows: [], error: '', timer: null, running: false, again: false };
+    into.set(p.pane_id, g);
+    const root = (p.agent_session && p.agent_session.value) || null;
+    if (root !== g.rootId) {
+      g.rootId = root; g.data = null; g.rows = []; g.error = '';
+      clearTimeout(g.timer);
+      requestSnapshot(g, 0);
     }
-    render();
+    return g;
   }
 
-  function noParent() {
-    S.parentPane = null; S.rootId = null; S.data = null; S.rows = [];
-    S.notice = 'No OpenCode in this tab';
-    render();
+  function removeGroup(id) {
+    const g = S.groups.get(id);
+    if (!g) return;
+    clearTimeout(g.timer);
+    S.groups.delete(id);
   }
 
-  // Re-read the pane list: forget closed conversation panes and (re)pick the followed pane.
+  function setNotice() { S.notice = S.groups.size ? '' : 'No OpenCode in this tab'; }
+
+  // Re-read the pane list: forget closed conversation panes and rebuild the groups in pane order.
   async function refreshPanes() {
     let panes;
     try { panes = await herdr.paneList(); } catch (e) { flash(e.message); return; }
@@ -226,11 +276,15 @@ function interactive(tabId) {
       if (kept.length) S.convs.set(parent, kept); else S.convs.delete(parent);
     }
     for (const id of S.ownPanes) if (!alive.has(id)) S.ownPanes.delete(id);
-    const current = panes.find((p) => p.pane_id === S.parentPane);
-    if (current && isCandidate(current)) return setParent(current);
     const cands = panes.filter(isCandidate);
-    const pick = cands.find((p) => p.focused) || cands[0];
-    if (pick) setParent(pick); else noParent();
+    const groups = new Map();
+    for (const p of cands) upsertGroup(p, groups);
+    for (const [id, g] of S.groups) if (!groups.has(id)) clearTimeout(g.timer);
+    S.groups = groups;
+    const focused = cands.find((p) => p.focused);
+    if (focused) S.focusedPane = focused.pane_id;
+    setNotice();
+    render();
   }
 
   function forgetPane(id) {
@@ -241,32 +295,44 @@ function interactive(tabId) {
     }
   }
 
+  // Debounced refreshPanes (for events that do not carry the whole pane).
+  let refreshTimer = null;
+  const refreshSoon = () => { clearTimeout(refreshTimer); refreshTimer = setTimeout(refreshPanes, 200); };
+
   async function onHerdrEvent(msg) {
     const d = msg.data || {};
-    switch (msg.event) {
+    // Subscriptions use dotted names; events arrive as "pane_focused" etc.
+    switch (String(msg.event).replace(/_/g, '.')) {
       case 'pane.focused': {
         const id = d.pane_id;
-        if (!id || id === S.self || id === S.parentPane || S.ownPanes.has(id)) return;
-        try { const p = await herdr.paneGet(id); if (isCandidate(p)) setParent(p); } catch {}
+        if (!id || id === S.self || S.ownPanes.has(id)) return;
+        if (S.groups.has(id)) { S.focusedPane = id; render(); return; }
+        try {
+          const p = await herdr.paneGet(id);
+          if (isCandidate(p)) { S.focusedPane = id; refreshSoon(); } // new OpenCode pane: rebuild in pane order
+        } catch {}
         return;
       }
       case 'pane.updated': {
         const p = d.pane;
-        if (!p) return;
-        if (p.pane_id === S.parentPane) {
-          if (isCandidate(p)) setParent(p); else refreshPanes(); // OpenCode left that pane
-        } else if (p.focused && isCandidate(p)) {
-          setParent(p);
+        if (!p) { refreshSoon(); return; }
+        if (isCandidate(p)) {
+          if (!S.groups.has(p.pane_id)) { refreshSoon(); return; } // new OpenCode pane
+          upsertGroup(p);
+          if (p.focused) S.focusedPane = p.pane_id;
+          render();
+        } else if (S.groups.has(p.pane_id)) { // OpenCode may have left that pane: confirm with the full list
+          refreshSoon();
         }
         return;
       }
       case 'pane.closed': {
         const id = d.pane_id || (d.pane && d.pane.pane_id);
         forgetPane(id);
-        if (id === S.parentPane) refreshPanes();
+        if (S.groups.has(id)) { removeGroup(id); setNotice(); render(); }
         return;
       }
-      case 'tab.focused': refreshPanes(); return;
+      case 'tab.focused': refreshSoon(); return;
     }
   }
 
@@ -287,9 +353,11 @@ function interactive(tabId) {
     flash(S.hideInactive ? 'Inactive subagents hidden (h to show)' : 'Showing all subagents');
   }
 
-  // Open the session's conversation in a new pane between the parent pane and the panel (spiral layout).
-  async function openConversation(session) {
-    if (!S.parentPane || S.opening) return;
+  // Open the session's conversation in a new pane between its parent agent's pane and the panel (spiral layout).
+  async function openConversation(row) {
+    const session = row.session;
+    const parent = row.group.paneId;
+    if (S.opening) return;
     for (const list of S.convs.values()) {
       const hit = list.find((c) => c.sessionId === session.id);
       if (hit) {
@@ -297,7 +365,6 @@ function interactive(tabId) {
       }
     }
     S.opening = true;
-    const parent = S.parentPane;
     try {
       let list = S.convs.get(parent) || [];
       for (const old of M.evictions(list)) {
@@ -322,10 +389,10 @@ function interactive(tabId) {
     }
   }
 
-  // Ask the parent OpenCode TUI (via its nav socket) to show the session.
-  function showInParent(session) {
-    if (!S.parentPane) return;
-    const path = M.navSocketPath(S.parentPane, process.env.XDG_RUNTIME_DIR);
+  // Ask the parent agent's OpenCode TUI (via its nav socket) to show the session.
+  function showInParent(row) {
+    const session = row.session;
+    const path = M.navSocketPath(row.group.paneId, process.env.XDG_RUNTIME_DIR);
     const sock = net.connect(path);
     const timer = setTimeout(() => { sock.destroy(); flash('parent did not answer'); }, 1500);
     sock.on('connect', () => {
@@ -353,10 +420,10 @@ function interactive(tabId) {
     const idx = S.scroll + (y - S.bodyTop);
     const line = S.lines[idx];
     const rows = view();
-    if (!line || idx < S.scroll || !rows[line.row]) return;
+    if (!line || idx < S.scroll || line.row == null || !rows[line.row]) return;
     S.selectedId = rows[line.row].session.id;
     render();
-    openConversation(rows[line.row].session);
+    openConversation(rows[line.row]);
   }
 
   process.stdin.on('data', (buf) => {
@@ -380,8 +447,8 @@ function interactive(tabId) {
       s = s.slice(1);
       if (ch === 'k') move(-1);
       else if (ch === 'j') move(1);
-      else if (ch === '\r' || ch === '\n') { const r = selected(); if (r) openConversation(r.session); }
-      else if (ch === 'p') { const r = selected(); if (r) showInParent(r.session); }
+      else if (ch === '\r' || ch === '\n') { const r = selected(); if (r) openConversation(r); }
+      else if (ch === 'p') { const r = selected(); if (r) showInParent(r); }
       else if (ch === 'h') toggleInactive();
       else if (ch === 'q' || ch === '\x03') { quit(); return; }
     }
@@ -398,7 +465,7 @@ function interactive(tabId) {
     if (spinning() || now - lastTick >= 1000) { lastTick = now; render(); }
   }, 100);
   setInterval(refreshPanes, 10000);     // reconcile panes we may have missed
-  setInterval(() => requestSnapshot(0), 30000); // safety net for missed OpenCode events
+  setInterval(() => snapshotAll(0), 30000); // safety net for missed OpenCode events
 }
 
 // ---------- main ----------
