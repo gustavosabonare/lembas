@@ -87,5 +87,120 @@ const sorted = tagged.every((c, i) => i === 0 || c >= tagged[i - 1]);
 report(distinct.join(',') === '0,1,2' && sorted && perBlock,
   'renderGroups card indices 0..n-1 consistent: ' + distinct.join(',') + ', ' + (sorted ? 'contiguous' : 'interleaved') + ', per-block line counts ' + (perBlock ? 'match' : 'differ'));
 
+const mkTreeSession = (id, parentID, status) => ({ id, parentID, agent: id, title: 'task ' + id, time: { created: 0 } });
+const mkTreeData = (ids, liveIds) => {
+  const sessions = new Map([['root', { id: 'root', title: 'root' }]]);
+  for (const id of ids) sessions.set(id, mkTreeSession(id, 'root'));
+  return { root: { id: 'root', title: 'root', agent: 'build' }, rootId: 'root', sessions, active: new Set(liveIds), blocked: new Set(), activity: new Map() };
+};
+
+{
+  const data = mkTreeData(['a', 'b'], ['a']);
+  const rows = M.flattenTree(data.sessions, 'root');
+  const visible = M.activeRows(data, rows);
+  const group = { agent: 'build', title: '', data, rows: visible, notice: '' };
+  const ls = M.renderGroups([group], 60, 0, -1, G, new Map(), 'tree', new Set());
+  const line = ls.find((l) => l.row === 0);
+  const plain = line && M.segsToPlain(line.segs);
+  report(!!plain && plain.includes('└─') && !plain.includes('├─'),
+    'treeFlags: a lone visible sibling draws └─, not a dangling ├─, once an inactive sibling is hidden');
+}
+
+{
+  const ids = ['t0', 't1', 't2', 't3', 't4', 't5'];
+  const data = mkTreeData(ids, ['t1']);
+  const rows = M.flattenTree(data.sessions, 'root');
+  const expanded = new Set(['t1', 't3']);
+  const group = { agent: 'build', title: 'tree root', data, rows, notice: '' };
+  const F = 5;
+  let coherent = true;
+  for (const H of [8, 15, 24]) {
+    for (let sel = 0; sel < ids.length; sel++) {
+      const ls = M.renderGroups([group], 60, 0, sel, G, new Map(), 'tree', expanded);
+      const rowsOfIdx = (idx) => ls.filter((l) => l.row === idx);
+      for (const idx of [0, 1, 2, 3, 4, 5]) {
+        const grouped = rowsOfIdx(idx);
+        if (!grouped.every(M.belongsToRow)) coherent = false;
+      }
+      for (const sc of [0, 3, Math.max(0, ls.length - H)]) {
+        for (let y = F; y < F + H; y++) {
+          if (M.lineHit(ls, sc, F, y) !== ls[sc + y - F]) coherent = false;
+        }
+      }
+    }
+  }
+  report(coherent, 'tree view: lineHit/belongsToRow stay coherent across scroll offsets with expanded (multi-line) rows');
+}
+
+{
+  const ids = ['t0', 't1', 't2'];
+  const data = mkTreeData(ids, []);
+  const rows = M.flattenTree(data.sessions, 'root');
+  const expanded = new Set(['t0', 't1', 't2']);
+  const group = { agent: 'build', title: '', data, rows, notice: '' };
+  const ls = M.renderGroups([group], 60, 0, 1, G, new Map(), 'tree', expanded);
+  const markerLines = ls.filter((l) => l.marker);
+  const glyphOk = markerLines.length > 0 && markerLines.every((l) => {
+    const ch = Array.from(M.segsToPlain(l.segs))[l.marker.from];
+    return ch === '▸' || ch === '▾';
+  });
+  report(glyphOk, 'tree view: marker hit box lands on the ▸/▾ glyph');
+}
+
+{
+  const ids = ['t0', 't1', 't2'];
+  const data = mkTreeData(ids, []);
+  const rows = M.flattenTree(data.sessions, 'root');
+  const group = { agent: 'build', title: '', data, rows, notice: '' };
+  const ls = M.renderGroups([group], 60, 0, 1, G, new Map(), 'tree', new Set());
+  const bgAt = (idx) => { const l = ls.find((x) => x.row === idx); return l.segs.find((s) => s.bg).bg; };
+  const cursorHighlighted = JSON.stringify(bgAt(1)) === JSON.stringify(M.THEME.selection);
+  const othersPlain = [0, 2].every((idx) => { const l = ls.find((x) => x.row === idx); return !l.segs.some((s) => s.bg); });
+  report(cursorHighlighted && othersPlain, 'tree view: the keyboard cursor row is highlighted with THEME.selection, other rows are not');
+}
+
+{
+  const ids = ['t0', 't1'];
+  const data = mkTreeData(ids, ['t0']);
+  const rows = M.flattenTree(data.sessions, 'root');
+  const group = { agent: 'build', title: '', data, rows, notice: '', focused: true };
+  const usages = new Map([['root', { window: { measured: 1000, limit: 100000 } }]]);
+  const ls = M.renderGroups([group], 60, 5000, -1, G, usages, 'tree', new Set(['root']));
+  const rootLine = ls.find((l) => !M.belongsToRow(l) && l.marker);
+  const rootOk = !!rootLine && rootLine.card === 0 &&
+    Array.from(M.segsToPlain(rootLine.segs))[rootLine.marker.from] === '▾';
+  report(rootOk,
+    'tree view: the root draws its own marker/status/name line, tagged with its group card (not a subagent row), so clicking it outside the marker reaches the card/focusParent path');
+}
+
+{
+  const dataA = mkTreeData(['a0'], []);
+  const groupA = { agent: 'build', data: dataA, rows: M.flattenTree(dataA.sessions, 'root'), notice: '' };
+  const dataB = mkTreeData(['b0'], []);
+  const groupB = { agent: 'review', data: dataB, rows: M.flattenTree(dataB.sessions, 'root'), notice: '', heading: 'other workspace' };
+  const ls = M.renderGroups([groupA, groupB], 60, 0, -1, G, new Map(), 'tree', new Set());
+  const headingIdx = ls.findIndex((l) => M.segsToPlain(l.segs).includes('other workspace'));
+  const rootBIdx = ls.findIndex((l, i) => i > headingIdx && !M.belongsToRow(l) && l.marker);
+  const ok = headingIdx > 0 && ls[headingIdx].card === undefined && rootBIdx === headingIdx + 1 && ls[rootBIdx].card === 1;
+  report(ok, 'tree view: a worktree group heading line precedes its own root line, both tagged to the right group');
+}
+
+{
+  const counts = { running: 1, blocked: 0, done: 0, failed: 0 };
+  let ok = true;
+  for (const iconsName of ['nerd', 'plain']) {
+    const G2 = M.glyphSet(iconsName);
+    for (const viewMode of ['tree', 'cards']) {
+      const header = M.renderHeader(counts, '', 60, G2, { viewMode, hideInactive: true, hiddenCount: 0 });
+      const btn = header.buttons.view;
+      const plain = M.segsToPlain(header.lines[btn.line]);
+      const chars = Array.from(plain);
+      const expect = viewMode === 'tree' ? G2.treeView : G2.cardsView;
+      if (chars[btn.from] !== ' ' || chars[btn.from + 1] !== expect) ok = false;
+    }
+  }
+  report(ok, 'header view button: tree/grid icon from the glyph set sits right after the leading space, inside its hit box, for both icon sets');
+}
+
 process.exit(fail);
 JS
