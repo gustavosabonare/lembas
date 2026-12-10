@@ -212,11 +212,19 @@ function setupNavOnly(api, navId) {
   };
 }
 
+function navIdFromEnv() {
+  const navId = process.env.OPENCODE_NAV_ID;
+  return navId && /^[A-Za-z0-9_-]+$/.test(navId) ? navId : undefined;
+}
+
+function inHerdrPane() {
+  return process.env.HERDR_ENV === "1" && !!process.env.HERDR_SOCKET_PATH && !!process.env.HERDR_PANE_ID;
+}
+
 function setup(api) {
-  if (process.env.HERDR_ENV !== "1" || !process.env.HERDR_SOCKET_PATH || !process.env.HERDR_PANE_ID) {
-    const navId = process.env.OPENCODE_NAV_ID;
-    return navId && /^[A-Za-z0-9_-]+$/.test(navId) ? setupNavOnly(api, navId) : undefined;
-  }
+  const navId = navIdFromEnv();
+  if (navId) return setupNavOnly(api, navId);
+  if (!inHerdrPane()) return undefined;
 
   let disposed = false;
   let selected;
