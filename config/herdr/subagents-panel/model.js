@@ -182,6 +182,8 @@ const BOTTOM_RIGHT_CAP = '╯';
 const BOTTOM_FIXED = width(BOTTOM_LEFT_CAP) + width(BOTTOM_RIGHT_CAP);
 const MIN_CARD_WIDTH = 8;
 const MIN_GROUP_WIDTH = 10;
+const MIN_INDENTED_CARD_WIDTH = 16;
+const GROUP_TEXT_GAP = ' ';
 
 function countStatuses(state, rows, into) {
   const counts = into || { running: 0, blocked: 0, done: 0, failed: 0 };
@@ -270,7 +272,7 @@ function renderBody(state, rows, width_, now, selected, G, offset, shownId) {
     const bg = sel ? T.activeRow : null;
     const border = sel ? T.accent : cursor ? T.text : status === 'blocked' ? T.yellow : T.faint;
     const dimmed = status === 'done' || status === 'failed';
-    const indent = Math.min(row.depth * 2, Math.max(0, width_ - CARD_MARGIN_TOTAL - 16));
+    const indent = Math.min(row.depth * 2, Math.max(0, width_ - CARD_MARGIN_TOTAL - MIN_INDENTED_CARD_WIDTH));
     const cw = Math.max(MIN_CARD_WIDTH, width_ - CARD_MARGIN_TOTAL - indent);
     const inner = cw - BODY_FRAME;
     const pad = [seg(CARD_MARGIN + ' '.repeat(indent))];
@@ -321,11 +323,12 @@ function renderGroupCard(g, width_, now, selected, G, offset) {
   const glyph = G[st];
   const border = g.focused ? T.accent : st === 'blocked' ? T.yellow : T.faint;
   const cw = Math.max(MIN_GROUP_WIDTH, width_ - CARD_MARGIN_TOTAL);
-  const inner = cw - BODY_FRAME;
+  const betweenWalls = cw - 2 * width(WALL);
+  const inner = betweenWalls - 2 * width(GROUP_TEXT_GAP);
   const edge = (t) => seg(t, border);
   const lines = [];
   const wrapLine = (row, segs) => {
-    const pad = Math.max(0, cw - 2 * width(WALL) - segsWidth(segs));
+    const pad = Math.max(0, betweenWalls - segsWidth(segs));
     lines.push({ row, segs: [seg(CARD_MARGIN), edge(WALL), ...segs, seg(' '.repeat(pad)), edge(WALL)] });
   };
 
@@ -333,12 +336,12 @@ function renderGroupCard(g, width_, now, selected, G, offset) {
   const fill = '─'.repeat(Math.max(MIN_FILL, cw - GROUP_TOP_FIXED - width(glyph) - width(agent)));
   lines.push({ row: null, segs: [seg(CARD_MARGIN), edge(TOP_LEFT_CAP), seg(glyph + GLYPH_GAP, st === 'idle' ? T.muted : STATUS_COLOR[st]),
     seg(agent, g.focused ? T.accent : T.text, null, true), edge(FILL_GAP + fill + GROUP_TOP_RIGHT_CAP)] });
-  if (g.title) wrapLine(null, [seg(' '), seg(truncate(g.title, inner), T.muted)]);
+  if (g.title) wrapLine(null, [seg(GROUP_TEXT_GAP), seg(truncate(g.title, inner), T.muted)]);
 
   if (g.data && g.rows.length) {
-    for (const l of renderBody(g.data, g.rows, cw - 2, now, selected, G, offset, g.shownId)) wrapLine(l.row, l.segs);
+    for (const l of renderBody(g.data, g.rows, betweenWalls, now, selected, G, offset, g.shownId)) wrapLine(l.row, l.segs);
   } else {
-    wrapLine(null, [seg(' '), seg(truncate(g.notice || 'No subagents yet', inner), T.muted)]);
+    wrapLine(null, [seg(GROUP_TEXT_GAP), seg(truncate(g.notice || 'No subagents yet', inner), T.muted)]);
   }
   lines.push({ row: null, segs: [seg(CARD_MARGIN), edge(BOTTOM_LEFT_CAP + '─'.repeat(Math.max(0, cw - BOTTOM_FIXED)) + BOTTOM_RIGHT_CAP)] });
   return lines;
