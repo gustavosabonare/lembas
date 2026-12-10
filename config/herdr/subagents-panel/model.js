@@ -333,34 +333,54 @@ function rootStatus(state) {
   return state.active.has(root.id) ? 'running' : 'idle';
 }
 
-// Group header of one parent agent: "● build  <root session title>" (agent in orange when its pane
-// is the focused one).
-function renderGroupHeader(g, width_, G) {
+// One parent agent as an outer card wrapping its subagent cards:
+//   ╭─ ○ build ──────────────╮
+//   │ <root session title>    │
+//   │ ╭─ ● general ── 3m · 4K╮│ ...
+//   ╰────────────────────────╯
+// Border orange when its pane is the focused one (several agents), yellow when it waits for you.
+// Inner lines keep their row index, so clicks and scrolling still map to subagents.
+function renderGroupCard(g, width_, now, selected, G, offset) {
   const T = THEME;
   const st = rootStatus(g.data);
   const glyph = G[st];
-  const agent = truncate(g.agent || 'opencode', Math.max(1, width_ - 4 - width(glyph)));
-  const lead = [seg(' ' + glyph + ' ', st === 'idle' ? T.muted : STATUS_COLOR[st]), seg(agent, g.focused ? T.accent : T.text, null, true)];
-  const room = width_ - 1 - segsWidth(lead) - 2;
-  if (!g.title || room < 4) return lead;
-  return lead.concat([seg('  '), seg(truncate(g.title, room), T.muted)]);
+  const border = g.focused ? T.accent : st === 'blocked' ? T.yellow : T.faint;
+  const cw = Math.max(10, width_ - 2); // outer card width (1-col margin on each side, as inner cards)
+  const inner = cw - 4;                // text width between "│ " and " │"
+  const edge = (t) => seg(t, border);
+  const lines = [];
+  const wrapLine = (row, segs) => {
+    const pad = Math.max(0, cw - 2 - segsWidth(segs));
+    lines.push({ row, segs: [seg(' '), edge('│'), ...segs, seg(' '.repeat(pad)), edge('│')] });
+  };
+
+  // Top border: "╭─ ○ build ───────╮"
+  const agent = truncate(g.agent || 'opencode', Math.max(1, cw - 7 - width(glyph)));
+  const fill = '─'.repeat(Math.max(1, cw - 6 - width(glyph) - width(agent)));
+  lines.push({ row: null, segs: [seg(' '), edge('╭─ '), seg(glyph + ' ', st === 'idle' ? T.muted : STATUS_COLOR[st]),
+    seg(agent, g.focused ? T.accent : T.text, null, true), edge(' ' + fill + '╮')] });
+  if (g.title) wrapLine(null, [seg(' '), seg(truncate(g.title, inner), T.muted)]);
+
+  if (g.data && g.rows.length) {
+    // renderBody(w) draws cards from column 1 to w-2: give it the space between the outer borders.
+    for (const l of renderBody(g.data, g.rows, cw - 2, now, selected, G, offset)) wrapLine(l.row, l.segs);
+  } else {
+    wrapLine(null, [seg(' '), seg(truncate(g.notice || 'No subagents yet', inner), T.muted)]);
+  }
+  lines.push({ row: null, segs: [seg(' '), edge('╰' + '─'.repeat(Math.max(0, cw - 2)) + '╯')] });
+  return lines;
 }
 
-// Body for several parent agents: per group a header line, then its subagent cards (or a notice);
-// groups are separated by a blank line. Row indices run across all groups (see renderBody).
+// Body for several parent agents: one outer card each (renderGroupCard), separated by a blank line.
+// Row indices run across all groups (see renderBody).
 // groups: [{ agent, title, focused, data, rows (visible ones), notice }]
 function renderGroups(groups, width_, now, selected, G) {
   const lines = [];
   let offset = 0;
   groups.forEach((g, i) => {
     if (i) lines.push({ row: null, segs: [] });
-    lines.push({ row: null, segs: renderGroupHeader(g, width_, G) });
-    if (g.data && g.rows.length) {
-      lines.push(...renderBody(g.data, g.rows, width_, now, selected, G, offset));
-      offset += g.rows.length;
-    } else {
-      lines.push({ row: null, segs: noticeLine('  ' + (g.notice || 'No subagents yet'), width_) });
-    }
+    lines.push(...renderGroupCard(g, width_, now, selected, G, offset));
+    if (g.data) offset += g.rows.length;
   });
   return lines;
 }
