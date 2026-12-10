@@ -11,6 +11,10 @@ title = "Subagents panel: toggle"
 contexts = ["pane"]
 command = ["sh", "run-node.sh", "toggle.js"]
 
+[[events]]
+on = "workspace.created"
+command = ["sh", "run-node.sh", "auto-open.js"]
+
 [[panes]]
 id = "panel"
 title = "Subagents"

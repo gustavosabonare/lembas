@@ -39,6 +39,8 @@ Then install the TTT editor plugin, once per machine (skip if `herdr plugin list
 - `h` or click the header button (`inactive` / `N hidden`): hide or show the inactive (done and failed) subagents. Ancestors of a running or blocked subagent stay visible. Inactive subagents start hidden; this is not persisted.
 - `q`: close the panel. Closing it also closes the conversation panes it opened.
 
+The panel also opens by itself in every new workspace, including those made by `herdr worktree create` / `worktree open` (when it opens a new workspace): the manifest has an `[[events]]` hook on `workspace.created` that runs `auto-open.js`. It targets the new workspace's active tab (from the event JSON, not the focused tab), retries up to 10 times 300 ms apart until the tab's panes are listed, does nothing if a panel already exists (it never closes one), and does not take focus. New tabs in an existing workspace do not get it (to add that, add a `tab.created` hook with the same command, and handle the tab id from `tab.tab_id`). Check the hook after linking: `herdr plugin list` must show no warning for `subagents-panel`; hook output is in `herdr plugin log list`.
+
 Why a plugin pane and not sidebar rows: `docs/adr/0002-opencode-subagents-panel-as-herdr-plugin.md`.
 
 ## Verification
