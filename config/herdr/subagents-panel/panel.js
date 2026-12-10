@@ -226,10 +226,24 @@ function interactive(tabId) {
   const isCandidate = (p) => p && p.tab_id === tabId && p.agent === 'opencode' && p.pane_id !== S.self &&
     !S.ownPanes.has(p.pane_id) && !String(p.label || '').startsWith('subagent');
 
+  function createGroup(paneId) {
+    return {
+      paneId,
+      rootId: null,
+      data: null,
+      rows: [],
+      error: '',
+      timer: null,
+      running: false,
+      again: false,
+      shownId: null,
+    };
+  }
+
   function upsertGroup(p, into) {
     into = into || S.groups;
     let g = S.groups.get(p.pane_id);
-    if (!g) g = { paneId: p.pane_id, rootId: null, data: null, rows: [], error: '', timer: null, running: false, again: false, shownId: null };
+    if (!g) g = createGroup(p.pane_id);
     into.set(p.pane_id, g);
     const root = (p.agent_session && p.agent_session.value) || null;
     if (root !== g.rootId) {
