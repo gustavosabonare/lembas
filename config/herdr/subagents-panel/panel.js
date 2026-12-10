@@ -509,7 +509,7 @@ function interactive(tabId) {
       const navId = 'conv-' + process.pid + '-' + (++S.convCounter);
       const env = { OC_SESSION: session.id, OPENCODE_NAV_ID: navId };
       if (session.location && session.location.directory) env.OC_DIR = session.location.directory;
-      const paneId = await herdr.pluginPaneSplit('conversation', parent, 'down', true, env);
+      const paneId = await herdr.pluginPaneSplit('conversation', parent, 'down', { focus: true, env });
       S.conversationPaneIds.add(paneId);
       S.conversation = createConversation(paneId, session.id, navId, parent);
       await herdr.paneRename(paneId, 'subagent:' + session.id).catch(() => {});

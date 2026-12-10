@@ -27,10 +27,10 @@ const paneRename = (id, label) => cli(['pane', 'rename', id, label]);
 const paneLayout = async (id) => ((await cli(['pane', 'layout', '--pane', id])).result || {}).layout || null;
 const pluginPaneFocus = (id) => cli(['plugin', 'pane', 'focus', id]);
 
-async function pluginPaneSplit(entrypoint, target, direction, focus, env) {
+async function pluginPaneSplit(entrypoint, target, direction, { focus = false, env = {} } = {}) {
   const args = ['plugin', 'pane', 'open', '--plugin', PLUGIN_ID, '--entrypoint', entrypoint,
     '--placement', 'split', '--target-pane', target, '--direction', direction, focus ? '--focus' : '--no-focus'];
-  for (const [k, v] of Object.entries(env || {})) args.push('--env', k + '=' + v);
+  for (const [k, v] of Object.entries(env)) args.push('--env', k + '=' + v);
   const res = await cli(args);
   const pp = res && res.result && res.result.plugin_pane;
   const id = pp && pp.pane && pp.pane.pane_id;
