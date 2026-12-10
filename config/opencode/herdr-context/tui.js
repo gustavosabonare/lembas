@@ -103,6 +103,16 @@ function alive(file) {
   });
 }
 
+async function claimSocket(file) {
+  if (fs.existsSync(file)) {
+    if (await alive(file)) return false;
+    try {
+      fs.unlinkSync(file);
+    } catch {}
+  }
+  return true;
+}
+
 function navServer(file, navigate, current) {
   let closed = false;
   let owned = false;
@@ -157,12 +167,7 @@ function navServer(file, navigate, current) {
   server.on("error", () => {});
 
   (async () => {
-    if (fs.existsSync(file)) {
-      if (await alive(file)) return;
-      try {
-        fs.unlinkSync(file);
-      } catch {}
-    }
+    if (!(await claimSocket(file))) return;
     if (closed) return;
     server.listen(file, () => {
       owned = true;
