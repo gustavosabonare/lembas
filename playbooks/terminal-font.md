@@ -28,7 +28,7 @@ Exception to the apt/brew -> npm -> curl order on Windows: `winget` has `DEVCOM.
 
 ### 2. Set face and size
 
-1. **Back up** the config file to `~/.setup-backup/<timestamp>/<terminal>/` before editing. On WSL, Windows files are under `/mnt/c/Users/<user>/...`.
+1. **Back up** the config file to `~/.lembas-backup/<timestamp>/<terminal>/` before editing. On WSL, Windows files are under `/mnt/c/Users/<user>/...`.
 2. **Show the plan** (file, current values, new values) and wait for confirmation.
 3. **Set the face and size** with the smallest possible edit. Change only these and leave the rest of the file as it is.
 
@@ -54,7 +54,7 @@ For a terminal that is not in the table, look up its font options in the officia
 
 ## Rollback
 
-- Config: restore the file from `~/.setup-backup/<timestamp>/<terminal>/`. For dconf or app preferences, set the old values back the same way they were changed.
+- Config: restore the file from `~/.lembas-backup/<timestamp>/<terminal>/`. For dconf or app preferences, set the old values back the same way they were changed.
 - Font: `brew uninstall --cask font-jetbrains-mono-nerd-font` (macOS); remove `~/.local/share/fonts/JetBrainsMonoNerdFont/` and `fc-cache -f` (Linux); on Windows remove the `JetBrainsMono NF *` values from the HKCU Fonts key and delete the `.ttf` files from `%LOCALAPPDATA%\Microsoft\Windows\Fonts\`.
 
 ## Notes

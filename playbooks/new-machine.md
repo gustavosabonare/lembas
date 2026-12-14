@@ -35,7 +35,7 @@ zsh --version && node -v && pnpm -v && herdr --version && opencode --version
 
 ## Rollback
 
-- Files: restore from `~/.setup-backup/<timestamp>/` (the dry-run output named the path).
+- Files: restore from `~/.lembas-backup/<timestamp>/` (the dry-run output named the path).
 - Tools: each tool playbook has its own rollback.
 
 ## Notes

@@ -36,7 +36,7 @@ Report which method was used and the version.
 - brew: `brew uninstall opencode`
 - npm: `npm uninstall -g @opencode/cli`
 - curl: `rm -rf ~/.opencode`
-- Config: restore from `~/.setup-backup/<timestamp>/`.
+- Config: restore from `~/.lembas-backup/<timestamp>/`.
 
 ## Notes
 

@@ -38,7 +38,7 @@ git show --stat HEAD               # review what was committed
 
 ## Rollback
 
-`git reset --soft HEAD~1` (unpushed, after asking), remove the `manifest` line and the copied file, and restore the machine file from `~/.setup-backup/<timestamp>/` if `install.sh` changed it.
+`git reset --soft HEAD~1` (unpushed, after asking), remove the `manifest` line and the copied file, and restore the machine file from `~/.lembas-backup/<timestamp>/` if `install.sh` changed it.
 
 ## Notes
 

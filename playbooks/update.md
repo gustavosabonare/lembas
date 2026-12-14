@@ -30,7 +30,7 @@ The repo and this machine agree: changes made on the machine are saved into the 
 ## Rollback
 
 - Repo: `git revert <commit>` (or `git reset --soft HEAD~1` for an unpushed commit, after asking).
-- Machine: restore from `~/.setup-backup/<timestamp>/`.
+- Machine: restore from `~/.lembas-backup/<timestamp>/`.
 
 ## Notes
 

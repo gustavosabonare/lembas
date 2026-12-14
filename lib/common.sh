@@ -2,9 +2,9 @@
 # Shared helpers for bootstrap.sh, install.sh and update.sh. Source it, do not run it.
 set -euo pipefail
 
-SETUP_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-MANIFEST="$SETUP_ROOT/manifest"
-STATE_FILE="${XDG_STATE_HOME:-$HOME/.local/state}/setup/synced"
+LEMBAS_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+MANIFEST="$LEMBAS_ROOT/manifest"
+STATE_FILE="${XDG_STATE_HOME:-$HOME/.local/state}/lembas/synced"
 
 log()  { printf '==> %s\n' "$*"; }
 warn() { printf 'warn: %s\n' "$*" >&2; }
@@ -52,14 +52,14 @@ manifest_pairs() {
     case "$src" in
       */)
         [ "${dest%/}" != "$dest" ] || die "directory entry needs a trailing / on both columns: $src $dest"
-        rsrc="$SETUP_ROOT/$src"
+        rsrc="$LEMBAS_ROOT/$src"
         rdest="$(expand_path "${dest%/}")"
         while IFS= read -r rel; do
           [ -n "$rel" ] && printf '%s\t%s\n' "$rsrc$rel" "$rdest/$rel"
         done < <( { list_files "$rsrc"; list_files "$rdest"; } | sort -u )
         ;;
       *)
-        printf '%s\t%s\n' "$SETUP_ROOT/$src" "$(expand_path "$dest")"
+        printf '%s\t%s\n' "$LEMBAS_ROOT/$src" "$(expand_path "$dest")"
         ;;
     esac
   done < "$MANIFEST"

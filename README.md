@@ -1,4 +1,4 @@
-# setup
+# lembas
 
 Personal machine setup (private repo). Linux (Debian/Ubuntu) and macOS.
 
@@ -9,11 +9,11 @@ The repo is the source of truth. Files are copied (not symlinked) between the re
 1. Get access to this private repo: run `gh auth login` (https) or set up an SSH key.
 2. Clone it:
    ```sh
-   git clone https://github.com/gustavosabonare/tool-box.git ~/tool-box
+   git clone https://github.com/gustavosabonare/lembas.git ~/lembas
    ```
 3. Run the base setup (git, curl, opencode, then your files):
    ```sh
-   cd ~/tool-box && ./bootstrap.sh
+   cd ~/lembas && ./bootstrap.sh
    ```
 4. Open the repo with an agent (`opencode`) and ask it to run the playbooks listed in `AGENTS.md`: zsh + oh-my-zsh, Node (nvm), herdr, the herdr-resurrect plugin, the opencode version check, the opencode MCP servers, and the terminal font (JetBrainsMono Nerd Font, size 10).
 5. Log in by hand where needed (credentials are never stored here): opencode (start it and follow the login flow), `gh auth login`, SSH keys.
@@ -39,7 +39,7 @@ Without an agent (servers, no login), the scripts work on their own:
 | Save changes I made on this machine | `./update.sh`, review the diff, then commit |
 | Track a new file | Put it under `config/<tool>/`, add a line to `manifest`, `./install.sh` |
 
-`install.sh` backs up anything it overwrites to `~/.setup-backup/<timestamp>/`. `update.sh` skips and warns if both the repo and the machine changed since the last sync.
+`install.sh` backs up anything it overwrites to `~/.lembas-backup/<timestamp>/`. `update.sh` skips and warns if both the repo and the machine changed since the last sync.
 
 ## What is tracked
 

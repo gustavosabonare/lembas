@@ -27,7 +27,7 @@ zsh is installed and set as the login shell, oh-my-zsh is installed in `~/.oh-my
       git clone https://github.com/zsh-users/zsh-autosuggestions \
         "${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}/plugins/zsh-autosuggestions"
       ```
-4. **`.zshrc`.** From the repo root run `./install.sh --dry-run`, show the output to the user, then `./install.sh`. It backs up any existing `~/.zshrc` to `~/.setup-backup/<timestamp>/`.
+4. **`.zshrc`.** From the repo root run `./install.sh --dry-run`, show the output to the user, then `./install.sh`. It backs up any existing `~/.zshrc` to `~/.lembas-backup/<timestamp>/`.
 5. **Login shell.** Show the user `chsh -s "$(command -v zsh)"` and run it only after they confirm (it asks for their password).
 
 ## Verification
@@ -43,7 +43,7 @@ Open a new terminal and check that the prompt is the custom `orng` oh-my-zsh pro
 
 ## Rollback
 
-- `~/.zshrc`: restore the file from `~/.setup-backup/<timestamp>/`.
+- `~/.zshrc`: restore the file from `~/.lembas-backup/<timestamp>/`.
 - oh-my-zsh: `rm -rf ~/.oh-my-zsh` (ask first).
 - Login shell: `chsh -s /bin/bash`.
 

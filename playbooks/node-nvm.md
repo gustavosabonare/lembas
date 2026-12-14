@@ -39,7 +39,7 @@ Report the nvm, Node and pnpm versions and the method used for each.
 ## Rollback
 
 - Node versions: `nvm uninstall <version>`.
-- nvm: `rm -rf ~/.nvm`, then remove the two nvm lines from `~/.zshrc` (or restore the file from `~/.setup-backup/<timestamp>/`), and from `config/zsh/.zshrc` in the repo if they were captured.
+- nvm: `rm -rf ~/.nvm`, then remove the two nvm lines from `~/.zshrc` (or restore the file from `~/.lembas-backup/<timestamp>/`), and from `config/zsh/.zshrc` in the repo if they were captured.
 - pnpm: `npm uninstall -g pnpm` (or `brew uninstall pnpm`).
 
 ## Notes

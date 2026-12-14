@@ -37,7 +37,7 @@ wanted() {
 updated=0 conflicts=0 behind=0
 
 while IFS=$'\t' read -r src dest; do
-  rel="${src#"$SETUP_ROOT"/}"
+  rel="${src#"$LEMBAS_ROOT"/}"
   wanted "$rel" || continue
   status="$(sync_status "$src" "$dest")"
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # repo -> machine. Copies every file listed in `manifest` to its place on this machine.
-# Existing files that differ are backed up to ~/.setup-backup/<timestamp>/ first.
+# Existing files that differ are backed up to ~/.lembas-backup/<timestamp>/ first.
 #
 # Usage: ./install.sh [--dry-run] [--only <repo path>]...
 #   --only limits the run to the given repo file (e.g. config/zsh/.zshrc). Can be repeated.
@@ -24,11 +24,11 @@ wanted() {
   return 1
 }
 
-BACKUP_DIR="$HOME/.setup-backup/$(date +%Y%m%d-%H%M%S)"
+BACKUP_DIR="$HOME/.lembas-backup/$(date +%Y%m%d-%H%M%S)"
 copied=0 unchanged=0 backed=0
 
 while IFS=$'\t' read -r src dest; do
-  wanted "${src#"$SETUP_ROOT"/}" || continue
+  wanted "${src#"$LEMBAS_ROOT"/}" || continue
   if [ ! -f "$src" ]; then
     # Only on the machine, not tracked yet (normal inside a directory entry). Never touched here.
     log "skip    $dest (not in the repo; ./update.sh --plan shows it as new-on-machine)"

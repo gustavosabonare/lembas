@@ -49,7 +49,7 @@ else
 fi
 
 # 3. copy the files listed in `manifest`
-"$SETUP_ROOT/install.sh" "$@"
+"$LEMBAS_ROOT/install.sh" "$@"
 
 cat <<'EOF'
 

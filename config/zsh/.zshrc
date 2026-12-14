@@ -1,4 +1,4 @@
-# Managed by the setup repo (manifest: config/zsh/.zshrc -> ~/.zshrc).
+# Managed by the lembas repo (manifest: config/zsh/.zshrc -> ~/.zshrc).
 # Machine-specific settings go in ~/.zshrc.local, which is never versioned.
 
 # Homebrew (macOS and Linuxbrew), if present

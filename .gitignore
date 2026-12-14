@@ -7,5 +7,5 @@ service.json
 *.sock
 *.log
 .zshrc.local
-.setup-backup/
+.lembas-backup/
 .DS_Store

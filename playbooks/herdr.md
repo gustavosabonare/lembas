@@ -70,7 +70,7 @@ Report which method was used and the version.
 
 - brew: `brew uninstall herdr`
 - curl: `rm ~/.local/bin/herdr`
-- Config: restore from `~/.setup-backup/<timestamp>/`.
+- Config: restore from `~/.lembas-backup/<timestamp>/`.
 - OpenCode integration: `herdr integration uninstall opencode` (removes its files and the `cli.json` entry; then remove the line from `config/opencode/cli.json` too, or `install.sh` will add it back).
 - TTT editor: `herdr plugin uninstall ttt.editor`, `rm ~/.local/bin/ttt`, and remove the `prefix+t` binding from `config/herdr/config.toml`.
 - Subagents panel: `herdr plugin unlink subagents-panel`; to keep it off, also remove its `manifest` line and the `prefix+a` binding from `config/herdr/config.toml`.
